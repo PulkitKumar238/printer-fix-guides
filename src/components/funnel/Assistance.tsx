@@ -1,12 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { MessageCircle, Phone, CheckCircle2, RotateCcw } from "lucide-react";
+import { Phone, CheckCircle2, Headphones } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BigButton } from "./Shell";
 import { openTawkChat } from "@/lib/tawk-chat";
 import {
   CALLBACK_RECIPIENT_EMAIL, brandName, issueLabel,
-  isValidPhone, type FunnelSession,
+  isValidPhone, sessionSummary, type FunnelSession,
 } from "@/lib/funnel";
 
 const PHONE_COUNTRIES = [
@@ -17,38 +17,88 @@ const PHONE_COUNTRIES = [
   { value: "au", name: "Australia", code: "+61" },
 ] as const;
 
-export function Assistance({ prominent = true, onTryAgain }: { prominent?: boolean; onTryAgain?: () => void }) {
+export const AUTO_CHAT_SECONDS = 5;
+
+export function Assistance({ prominent = true, session, autoChat = false }: {
+  prominent?: boolean;
+  /** Selected printer details, shared with the agent when chat opens. */
+  session?: FunnelSession;
+  /** Count down and open live chat automatically. */
+  autoChat?: boolean;
+}) {
   const navigate = useNavigate();
   const [chatStatus, setChatStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [countdown, setCountdown] = useState<number | null>(autoChat ? AUTO_CHAT_SECONDS : null);
+  const [timerFinished, setTimerFinished] = useState(false);
+  const [barFull, setBarFull] = useState(false);
+  const loading = useRef(false);
+
+  // Start the progress bar on the next frame so its width animates over the full countdown.
+  useEffect(() => {
+    if (!autoChat) return;
+    const frame = window.requestAnimationFrame(() => setBarFull(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoChat]);
 
   const startChat = async () => {
-    if (chatStatus === "loading") return;
+    setCountdown(null);
+    if (loading.current) return;
+    loading.current = true;
     setChatStatus("loading");
-    const opened = await openTawkChat();
+    const opened = await openTawkChat(session ? Object.fromEntries(sessionSummary(session)) : undefined);
+    loading.current = false;
     setChatStatus(opened ? "idle" : "error");
   };
 
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) { setTimerFinished(true); void startChat(); return; }
+    const timer = window.setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countdown]);
+
   return (
     <section className={`mt-8 ${prominent ? "" : "border-t border-border pt-6"}`}>
-      <h2 className="text-2xl font-bold text-foreground">Need a Hand?</h2>
-      <p className="mt-1 text-lg text-muted-foreground">Your selected printer details are included below.</p>
-      <div className={`mt-5 grid gap-4 ${onTryAgain ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-        <OptionCard Icon={MessageCircle} title="Live Chat" desc="Chat with a specialist now." onClick={startChat} />
+      {(countdown !== null || timerFinished) && (
+        <div className="mb-10 rounded-xl bg-accent p-6 sm:p-8" role="status" aria-live="polite">
+          <p className="flex items-center gap-3 text-xl font-bold text-foreground sm:text-2xl">
+            <Headphones className="h-7 w-7 text-primary" aria-hidden />
+            Connecting you to a live support agent...
+          </p>
+          <p className="mt-4 text-center text-6xl font-bold tabular-nums text-primary sm:text-7xl">
+            00:{String(countdown ?? 0).padStart(2, "0")}
+          </p>
+          <div className="mt-5 h-3 w-full overflow-hidden rounded-full bg-primary/20">
+            <div
+              className="h-full rounded-full bg-primary ease-linear"
+              style={{ width: barFull ? "100%" : "0%", transition: `width ${AUTO_CHAT_SECONDS}s linear` }}
+            />
+          </div>
+          <p className="mt-4 text-center text-lg text-foreground">
+            {countdown
+              ? `Your live support session will begin automatically in ${countdown} second${countdown === 1 ? "" : "s"}.`
+              : "Your live support session is starting…"}
+          </p>
+        </div>
+      )}
+      <h2 className="text-3xl font-bold text-foreground">Need a Hand?</h2>
+      <p className="mt-2 text-xl text-muted-foreground">Prefer a phone call? We'll call you with your printer details ready.</p>
+      <div className="mt-6">
         <OptionCard Icon={Phone} title="Request Call Back" desc="We'll call you with your details ready." onClick={() => navigate({ to: "/guide/callback" })} />
-        {onTryAgain && <OptionCard Icon={RotateCcw} title="Try Again" desc="Choose a different brand or model." onClick={onTryAgain} />}
       </div>
-      {chatStatus === "loading" && <p className="mt-4 text-muted-foreground" role="status">Connecting to live chat…</p>}
-      {chatStatus === "error" && <p className="mt-4 text-destructive" role="alert">Live chat couldn’t load. Please try again or check your connection.</p>}
+      {chatStatus === "loading" && !timerFinished && <p className="mt-4 text-lg text-muted-foreground" role="status">Connecting to live chat…</p>}
+      {chatStatus === "error" && <p className="mt-4 text-lg text-destructive" role="alert">Live chat couldn’t load. Please try again or check your connection.</p>}
     </section>
   );
 }
 
 function OptionCard({ Icon, title, desc, onClick }: { Icon: typeof Phone; title: string; desc: string; onClick: () => void }) {
   return (
-    <Button variant="outline" type="button" onClick={onClick} className="flex h-full min-h-48 w-full flex-col items-center whitespace-normal rounded-md border-2 border-border bg-card p-5 text-center transition-colors hover:border-primary [&_svg]:size-7">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon className="h-7 w-7" aria-hidden /></span>
-      <span className="mt-3 text-xl font-bold text-foreground">{title}</span>
-      <span className="mt-1 text-base text-muted-foreground">{desc}</span>
+    <Button variant="outline" type="button" onClick={onClick} className="flex h-full min-h-56 w-full flex-col items-center justify-center whitespace-normal rounded-xl border-2 border-border bg-card p-8 text-center transition-colors hover:border-primary [&_svg]:size-9">
+      <span className="flex h-20 w-20 items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon className="h-9 w-9" aria-hidden /></span>
+      <span className="mt-4 text-2xl font-bold text-foreground sm:text-3xl">{title}</span>
+      <span className="mt-2 text-lg text-muted-foreground sm:text-xl">{desc}</span>
     </Button>
   );
 }

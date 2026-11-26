@@ -1,6 +1,6 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { CircleX } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { BigButton, Choice, Summary } from "@/components/funnel/Shell";
 import { Assistance } from "@/components/funnel/Assistance";
 import { ProgressRing } from "@/components/funnel/ProgressRing";
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/guide/steps")({
 const CONNECTIONS = ["Wi-Fi", "USB Cable", "Not Sure"];
 const DEVICES = ["Windows Computer", "Mac Computer", "Phone / Tablet", "Not Sure"];
 
-import { GUIDED_REVIEW_RESULT, PROCESS_DURATION_MS, PROCESS_MESSAGES, retryPatch } from "@/lib/support-flow";
+import { GUIDED_REVIEW_RESULT, PROCESS_DURATION_MS, PROCESS_MESSAGES } from "@/lib/support-flow";
 export { VERIFIED_CORRUPTED_SYSTEM_FILES_ERROR } from "@/lib/support-flow";
 
 function StepsPage() {
@@ -72,21 +72,26 @@ function StepsPage() {
       </BreadcrumbBar>
 
       <main className="w-full px-6 py-10 sm:px-10 sm:py-14">
-        <div className="mx-auto w-full max-w-4xl">
+        <div className="mx-auto w-full max-w-5xl">
           <div className="mb-8 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-primary">
+            <span className="rounded-full bg-accent px-5 py-2 text-base font-semibold text-primary">
               Issue: {issueLabel(session.issue)}
             </span>
-            <span className="rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-primary">
+            <span className="rounded-full bg-accent px-5 py-2 text-base font-semibold text-primary">
               {session.model.toLowerCase().startsWith(brandName(session.brand).toLowerCase())
                 ? session.model
                 : `${brandName(session.brand)} ${session.model}`}
             </span>
           </div>
 
-          <p className="mb-2 text-base font-semibold text-primary">
-            Step {Math.min(step, steps.length - 1) + 1} of {steps.length}
-          </p>
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <p className="text-lg font-semibold text-primary sm:text-xl">
+              {step >= steps.length - 1 ? "Printer Setup & Connectivity" : `Step ${Math.min(step, steps.length - 1) + 1} of ${steps.length}`}
+            </p>
+            {step >= steps.length - 1 && (
+              <p className="text-base text-muted-foreground">Step {steps.length} of {steps.length}</p>
+            )}
+          </div>
           {current}
           {step > 0 && step < steps.length - 1 && (
             <button onClick={back} className="mt-6 block w-full text-center text-lg text-primary hover:underline">← Back</button>
@@ -142,12 +147,6 @@ function Ask({ q, options, value, onPick }: { q: string; options: string[]; valu
  */
 function GuidedProcess({ s, update }: { s: FunnelSession; update: U }) {
   const [done, setDone] = useState(s.result === GUIDED_REVIEW_RESULT);
-  const nav = useNavigate();
-  // Try Again: keep the issue, clear brand + model, return to brand selection.
-  const tryAgain = () => {
-    update(retryPatch);
-    nav({ to: "/guide/select/$issue", params: { issue: s.issue ?? "other" } });
-  };
 
   if (!done) {
     return (
@@ -168,15 +167,22 @@ function GuidedProcess({ s, update }: { s: FunnelSession; update: U }) {
 
   return (
     <div>
-      <div className="mb-5 rounded-xl border border-border bg-card p-5" aria-label="Sample error design preview">
-        <div className="flex items-center gap-4">
-          <CircleX className="h-8 w-8 shrink-0 text-destructive" aria-hidden />
-          <p className="text-lg font-bold text-foreground sm:text-xl">Fatal System Error - <span className="text-destructive">0xC0000142</span> - Installation Aborted</p>
+      <div className="mb-6 rounded-xl border border-border bg-card p-6 sm:p-8" aria-label="Sample error design preview">
+        <div className="flex items-center gap-3">
+          <CircleAlert className="h-9 w-9 shrink-0 text-destructive" aria-hidden />
+          <h2 className="text-2xl font-bold text-foreground sm:text-3xl">Printer Connection Requires Attention</h2>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">Example error display — no printer scan was performed.</p>
+        <p className="mt-4 text-lg text-foreground sm:text-xl">
+          Your printer may be experiencing a Windows communication issue that requires additional troubleshooting.
+        </p>
+        <div className="mt-5 rounded-lg bg-muted/60 p-5">
+          <p className="text-base text-muted-foreground">Potential Windows error</p>
+          <p className="mt-1 text-xl font-bold text-destructive sm:text-2xl">0x000006BA — RPC Server Unavailable</p>
+          <p className="mt-2 text-base text-muted-foreground">Example error display — no printer scan was performed.</p>
+        </div>
       </div>
-      {/* Need a Hand? heading + Live Chat / Request Call Back (Req 9) */}
-      <Assistance onTryAgain={tryAgain} />
+      {/* Countdown into live chat, then the Request Call Back option. */}
+      <Assistance session={s} autoChat />
     </div>
   );
 }

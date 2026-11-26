@@ -43,20 +43,26 @@ describe("Tawk.to route and message rules", () => {
     expect(document.querySelectorAll(`script[src="${TAWK_SCRIPT_URL}"]`)).toHaveLength(1);
     expect(TAWK_SCRIPT_URL).toBe("https://embed.tawk.to/6a9c539cd01cf0344798af34/1k1pad7r2");
     expect(api.maximize).toHaveBeenCalledTimes(1);
-    expect(api.minimize).not.toHaveBeenCalled();
+    expect(api.minimize).toHaveBeenCalledTimes(1); // Steps page stays closed until the countdown opens chat.
   });
-  it("maximizes once on an agent message only when minimized on an eligible route", () => {
+  it("maximizes once on an agent message only when minimized on an eligible route", async () => {
     visit("/guide/steps");
     const api = ready();
-    api.onChatMessageAgent?.({ text: "Agent reply" });
+    // Automatic greetings must wait until the visitor's chat has been opened.
+    api.onChatMessageAgent?.({ text: "Automatic greeting" });
+    expect(api.maximize).not.toHaveBeenCalled();
+    await openTawkChat();
     expect(api.maximize).toHaveBeenCalledTimes(1);
+    api.isChatMaximized = () => false;
+    api.onChatMessageAgent?.({ text: "Agent reply" });
+    expect(api.maximize).toHaveBeenCalledTimes(2);
     api.isChatMaximized = () => true;
     api.onChatMessageAgent?.({ text: "Another reply" });
-    expect(api.maximize).toHaveBeenCalledTimes(1);
+    expect(api.maximize).toHaveBeenCalledTimes(2);
     api.isChatMaximized = () => false;
     window.history.replaceState({}, "", "/");
     api.onChatMessageAgent?.({ text: "Reply during route change" });
-    expect(api.maximize).toHaveBeenCalledTimes(1);
+    expect(api.maximize).toHaveBeenCalledTimes(2);
     expect(Object.keys(api)).not.toContain("onChatMessageVisitor");
   });
   it("hides immediately on exclusion and reuses callbacks on return", () => {
