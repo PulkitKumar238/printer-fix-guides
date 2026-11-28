@@ -71,27 +71,38 @@ function StepsPage() {
         Home <span className="mx-2">›</span> Printer Support <span className="mx-2">›</span> {issueLabel(session.issue)}
       </BreadcrumbBar>
 
-      <main className="w-full px-6 py-10 sm:px-10 sm:py-14">
+      <main className="w-full px-6 py-6 sm:px-10 sm:py-8">
         <div className="mx-auto w-full max-w-5xl">
-          <div className="mb-8 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-accent px-5 py-2 text-base font-semibold text-primary">
-              Issue: {issueLabel(session.issue)}
-            </span>
-            <span className="rounded-full bg-accent px-5 py-2 text-base font-semibold text-primary">
-              {session.model.toLowerCase().startsWith(brandName(session.brand).toLowerCase())
-                ? session.model
-                : `${brandName(session.brand)} ${session.model}`}
-            </span>
-          </div>
-
-          <div className="mb-3 flex items-center justify-between gap-4">
-            <p className="text-lg font-semibold text-primary sm:text-xl">
-              {step >= steps.length - 1 ? "Printer Setup & Connectivity" : `Step ${Math.min(step, steps.length - 1) + 1} of ${steps.length}`}
-            </p>
-            {step >= steps.length - 1 && (
-              <p className="text-base text-muted-foreground">Step {steps.length} of {steps.length}</p>
-            )}
-          </div>
+          {(() => {
+            const last = step >= steps.length - 1;
+            const chips = (
+              <>
+                <span className="rounded-full bg-accent px-5 py-2 text-base font-semibold text-primary">
+                  Issue: {issueLabel(session.issue)}
+                </span>
+                <span className="rounded-full bg-accent px-5 py-2 text-base font-semibold text-primary">
+                  {session.model.toLowerCase().startsWith(brandName(session.brand).toLowerCase())
+                    ? session.model
+                    : `${brandName(session.brand)} ${session.model}`}
+                </span>
+              </>
+            );
+            // Final step: one row for title, labels and step count, saving height so the callback stays on screen.
+            return last ? (
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <p className="mr-2 text-lg font-semibold text-primary sm:text-xl">Printer Setup &amp; Connectivity</p>
+                {chips}
+                <p className="ml-auto text-base text-muted-foreground">Step {steps.length} of {steps.length}</p>
+              </div>
+            ) : (
+              <>
+                <div className="mb-4 flex flex-wrap items-center gap-2">{chips}</div>
+                <p className="mb-3 text-lg font-semibold text-primary sm:text-xl">
+                  Step {Math.min(step, steps.length - 1) + 1} of {steps.length}
+                </p>
+              </>
+            );
+          })()}
           {current}
           {step > 0 && step < steps.length - 1 && (
             <button onClick={back} className="mt-6 block w-full text-center text-lg text-primary hover:underline">← Back</button>
@@ -167,17 +178,21 @@ function GuidedProcess({ s, update }: { s: FunnelSession; update: U }) {
 
   return (
     <div>
-      <div className="mb-6 rounded-xl border border-border bg-card p-6 sm:p-8" aria-label="Sample error design preview">
-        <div className="flex items-center gap-3">
-          <CircleAlert className="h-9 w-9 shrink-0 text-destructive" aria-hidden />
-          <h2 className="text-2xl font-bold text-foreground sm:text-3xl">Printer Connection Requires Attention</h2>
+      {/* Heading and sample error side by side so the countdown and callback fit on one screen. */}
+      <div className="mb-5 grid gap-5 rounded-xl border border-border bg-card p-5 sm:p-6 md:grid-cols-[1.15fr_1fr] md:items-center" aria-label="Sample error design preview">
+        <div>
+          <div className="flex items-center gap-3">
+            <CircleAlert className="h-9 w-9 shrink-0 text-destructive" aria-hidden />
+            <h2 className="text-2xl font-bold text-foreground sm:text-3xl">Printer Connection Requires Attention</h2>
+          </div>
+          <p className="mt-3 text-lg text-foreground sm:text-xl">
+            Your printer may be experiencing a Windows communication issue that requires additional troubleshooting.
+          </p>
         </div>
-        <p className="mt-4 text-lg text-foreground sm:text-xl">
-          Your printer may be experiencing a Windows communication issue that requires additional troubleshooting.
-        </p>
-        <div className="mt-5 rounded-lg bg-muted/60 p-5">
+        <div className="rounded-lg bg-muted/60 p-5">
           <p className="text-base text-muted-foreground">Potential Windows error</p>
           <p className="mt-1 text-xl font-bold text-destructive sm:text-2xl">0x000006BA — RPC Server Unavailable</p>
+          <p className="mt-2 text-base text-muted-foreground">Example error display — no printer scan was performed.</p>
         </div>
       </div>
       {/* Countdown into live chat, then the Request Call Back option. */}

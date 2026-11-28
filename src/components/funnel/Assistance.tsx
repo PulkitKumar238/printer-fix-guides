@@ -59,14 +59,16 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
   }, [countdown]);
 
   return (
-    <section className={`mt-8 ${prominent ? "" : "border-t border-border pt-6"}`}>
+    <section className={prominent ? "" : "border-t border-border pt-6"}>
+      {/* Countdown and callback sit side by side on wide screens so both stay large and visible. */}
+      <div className="grid gap-5 md:grid-cols-[1.4fr_1fr]">
       {(countdown !== null || timerFinished) && (
-        <div className="mb-10 rounded-xl bg-accent p-6 sm:p-8" role="status" aria-live="polite">
+        <div className="flex flex-col justify-center rounded-xl bg-accent p-6" role="status" aria-live="polite">
           <p className="flex items-center gap-3 text-xl font-bold text-foreground sm:text-2xl">
             <Headphones className="h-7 w-7 text-primary" aria-hidden />
             Connecting you to a live support agent...
           </p>
-          <p className="mt-4 text-center text-6xl font-bold tabular-nums text-primary sm:text-7xl">
+          <p className="mt-3 text-center text-6xl font-bold tabular-nums text-primary sm:text-7xl">
             00:{String(countdown ?? 0).padStart(2, "0")}
           </p>
           <div className="mt-5 h-3 w-full overflow-hidden rounded-full bg-primary/20">
@@ -82,9 +84,6 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
           </p>
         </div>
       )}
-      <h2 className="text-3xl font-bold text-foreground">Need a Hand?</h2>
-      <p className="mt-2 text-xl text-muted-foreground">Prefer a phone call? We'll call you with your printer details ready.</p>
-      <div className="mt-6">
         <OptionCard Icon={Phone} title="Request Call Back" desc="We'll call you with your details ready." onClick={() => navigate({ to: "/guide/callback" })} />
       </div>
       {chatStatus === "loading" && !timerFinished && <p className="mt-4 text-lg text-muted-foreground" role="status">Connecting to live chat…</p>}
@@ -95,7 +94,7 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
 
 function OptionCard({ Icon, title, desc, onClick }: { Icon: typeof Phone; title: string; desc: string; onClick: () => void }) {
   return (
-    <Button variant="outline" type="button" onClick={onClick} className="flex h-full min-h-56 w-full flex-col items-center justify-center whitespace-normal rounded-xl border-2 border-border bg-card p-8 text-center transition-colors hover:border-primary [&_svg]:size-9">
+    <Button variant="outline" type="button" onClick={onClick} className="flex h-full min-h-48 w-full flex-col items-center justify-center whitespace-normal rounded-xl border-2 border-border bg-card p-8 text-center transition-colors hover:border-primary [&_svg]:size-9">
       <span className="flex h-20 w-20 items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon className="h-9 w-9" aria-hidden /></span>
       <span className="mt-4 text-2xl font-bold text-foreground sm:text-3xl">{title}</span>
       <span className="mt-2 text-lg text-muted-foreground sm:text-xl">{desc}</span>
