@@ -66,9 +66,6 @@ export function HomeFooter() {
       <div className="border-t border-white/10">
         <div className={`${wrap} flex flex-col gap-2 py-3 text-[0.625rem] text-white/55 lg:flex-row lg:items-center lg:justify-between`}>
           <p>© {new Date().getFullYear()} PrinterFix Guides. An independent help resource.</p>
-          <p className="lg:max-w-2xl lg:text-right">
-            Not affiliated with HP, Canon, Epson, Brother, or any printer manufacturer. Brand names are used only to identify the products these guides help with. Follow your printer’s manual for warranty-safe repairs.
-          </p>
         </div>
       </div>
     </footer>

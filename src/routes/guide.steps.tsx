@@ -190,9 +190,7 @@ function GuidedProcess({ s, update }: { s: FunnelSession; update: U }) {
           </p>
         </div>
         <div className="rounded-lg bg-muted/60 p-5">
-          <p className="text-base text-muted-foreground">Potential Windows error</p>
           <p className="mt-1 text-xl font-bold text-destructive sm:text-2xl">0x000006BA — RPC Server Unavailable</p>
-          <p className="mt-2 text-base text-muted-foreground">Example error display — no printer scan was performed.</p>
         </div>
       </div>
       {/* Countdown into live chat, then the Request Call Back option. */}

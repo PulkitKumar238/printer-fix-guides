@@ -14,7 +14,7 @@ const FOOTER_COLUMNS = [
   { h: "Printer Support", items: ["Printer Identification", "Printer Setup", "Software & Drivers", "Driver Guidance", "Troubleshooting"] },
   { h: "Printer Types", items: ["Inkjet Printers", "Laser Printers", "Wireless Printers", "All-in-One Printers", "Office Printers"] },
   { h: "Help & Information", items: ["Support Information", "Frequently Asked Questions", "Product Guidance", "General Assistance", "Contact Information"] },
-  { h: "Company", items: ["About Us", "Our Services", "Privacy Policy", "Terms of Service", "Independent Support Disclosure"] },
+  { h: "Company", items: ["About Us", "Our Services", "Privacy Policy", "Terms of Service"] },
 ] as const;
 
 export function SupportHeader({ brand }: { brand?: string }) {

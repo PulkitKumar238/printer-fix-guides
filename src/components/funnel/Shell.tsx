@@ -15,9 +15,6 @@ export function Shell({ issue, children }: { issue?: string; children: ReactNode
         )}
         {children}
       </main>
-      <footer className="pb-8 text-center text-sm text-muted-foreground">
-        Independent printer assistance. Not affiliated with any printer manufacturer.
-      </footer>
     </div>
   );
 }
