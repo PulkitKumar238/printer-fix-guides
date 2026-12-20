@@ -12,7 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { TawkChat } from "@/components/funnel/TawkChat";
+import { OwnChat } from "@/components/funnel/OwnChat";
 
 function NotFoundComponent() {
   return (
@@ -79,9 +79,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "NextGuide — Printer Assistance" },
+      { title: "NextGuide | Printer Assistance" },
       { name: "description", content: "Independent, guided printer help." },
-      { property: "og:title", content: "NextGuide — Printer Assistance" },
+      { property: "og:title", content: "NextGuide | Printer Assistance" },
       { property: "og:description", content: "Independent, guided printer help." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -122,7 +122,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <TawkChat />
+      <OwnChat />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
     </QueryClientProvider>

@@ -66,7 +66,7 @@ function StepsPage() {
     <div data-printer-brand={session.brand} className="printer-brand-theme min-h-screen w-full bg-background">
       <SupportHeader brand={session.brand} />
 
-      {/* Brand-colored breadcrumb bar — color preserved from the model page */}
+      {/* Brand-colored breadcrumb bar - color preserved from the model page */}
       <BreadcrumbBar brand={session.brand}>
         Home <span className="mx-2">›</span> Printer Support <span className="mx-2">›</span> {issueLabel(session.issue)}
       </BreadcrumbBar>
@@ -190,7 +190,7 @@ function GuidedProcess({ s, update }: { s: FunnelSession; update: U }) {
           </p>
         </div>
         <div className="rounded-lg bg-muted/60 p-5">
-          <p className="mt-1 text-xl font-bold text-destructive sm:text-2xl">0x000006BA — RPC Server Unavailable</p>
+          <p className="mt-1 text-xl font-bold text-destructive sm:text-2xl">0x000006BA: RPC Server Unavailable</p>
         </div>
       </div>
       {/* Countdown into live chat, then the Request Call Back option. */}

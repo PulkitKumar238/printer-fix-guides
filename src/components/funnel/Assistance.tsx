@@ -3,10 +3,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { Phone, CheckCircle2, Headphones } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BigButton } from "./Shell";
-import { openTawkChat } from "@/lib/tawk-chat";
+import { openOwnChat } from "@/lib/own-chat";
 import {
   CALLBACK_RECIPIENT_EMAIL, brandName, issueLabel,
-  isValidPhone, sessionSummary, type FunnelSession,
+  isValidPhone, type FunnelSession,
 } from "@/lib/funnel";
 
 const PHONE_COUNTRIES = [
@@ -27,11 +27,9 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
   autoChat?: boolean;
 }) {
   const navigate = useNavigate();
-  const [chatStatus, setChatStatus] = useState<"idle" | "loading" | "error">("idle");
   const [countdown, setCountdown] = useState<number | null>(autoChat ? AUTO_CHAT_SECONDS : null);
   const [timerFinished, setTimerFinished] = useState(false);
   const [barFull, setBarFull] = useState(false);
-  const loading = useRef(false);
 
   // Start the progress bar on the next frame so its width animates over the full countdown.
   useEffect(() => {
@@ -40,19 +38,14 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
     return () => window.cancelAnimationFrame(frame);
   }, [autoChat]);
 
-  const startChat = async () => {
+  const startChat = () => {
     setCountdown(null);
-    if (loading.current) return;
-    loading.current = true;
-    setChatStatus("loading");
-    const opened = await openTawkChat(session ? Object.fromEntries(sessionSummary(session)) : undefined);
-    loading.current = false;
-    setChatStatus(opened ? "idle" : "error");
+    openOwnChat(session);
   };
 
   useEffect(() => {
     if (countdown === null) return;
-    if (countdown <= 0) { setTimerFinished(true); void startChat(); return; }
+    if (countdown <= 0) { setTimerFinished(true); startChat(); return; }
     const timer = window.setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,7 +59,7 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
         <div className="flex flex-col justify-center rounded-xl bg-accent p-6" role="status" aria-live="polite">
           <p className="flex items-center gap-3 text-xl font-bold text-foreground sm:text-2xl">
             <Headphones className="h-7 w-7 text-primary" aria-hidden />
-            Connecting you to a live support agent...
+            Opening your printer help chat...
           </p>
           <p className="mt-3 text-center text-6xl font-bold tabular-nums text-primary sm:text-7xl">
             00:{String(countdown ?? 0).padStart(2, "0")}
@@ -79,15 +72,13 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
           </div>
           <p className="mt-4 text-center text-lg text-foreground">
             {countdown
-              ? `Your live support session will begin automatically in ${countdown} second${countdown === 1 ? "" : "s"}.`
-              : "Your live support session is starting…"}
+              ? `Your chat assistant will open automatically in ${countdown} second${countdown === 1 ? "" : "s"}.`
+              : "Your chat is ready."}
           </p>
         </div>
       )}
         <OptionCard Icon={Phone} title="Request Call Back" desc="We'll call you with your details ready." onClick={() => navigate({ to: "/guide/callback" })} />
       </div>
-      {chatStatus === "loading" && !timerFinished && <p className="mt-4 text-lg text-muted-foreground" role="status">Connecting to live chat…</p>}
-      {chatStatus === "error" && <p className="mt-4 text-lg text-destructive" role="alert">Live chat couldn’t load. Please try again or check your connection.</p>}
     </section>
   );
 }
@@ -132,7 +123,7 @@ export function CallbackForm({ session, update }: { session: FunnelSession; upda
     setStatus("sending");
     const selectedCountry = PHONE_COUNTRIES.find((option) => option.value === country) ?? PHONE_COUNTRIES[0];
     const payload: Record<string, string> = {
-      _subject: `New NextGuide Callback Request — ${brandName(session.brand)} ${session.model ?? ""}`.trim(),
+      _subject: `New NextGuide Callback Request - ${brandName(session.brand)} ${session.model ?? ""}`.trim(),
       _template: "table",
       "Phone number": `${selectedCountry.code} ${phone.trim()}`,
       "Selected country": selectedCountry.name,

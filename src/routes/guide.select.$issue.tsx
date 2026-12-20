@@ -6,7 +6,7 @@ import { BRANDS, issueLabel, useFunnel, type BrandId } from "@/lib/funnel";
 export const Route = createFileRoute("/guide/select/$issue")({
   head: ({ params }) => ({
     meta: [
-      { title: `Select Your Printer Brand — ${issueLabel(params.issue)} | NextGuide` },
+      { title: `Select Your Printer Brand | ${issueLabel(params.issue)} | NextGuide` },
       { name: "description", content: "Choose your printer brand to get simple, guided printer help." },
       { property: "og:title", content: "Select Your Printer Brand | NextGuide" },
       { property: "og:description", content: "Choose your printer brand to get simple, guided printer help." },

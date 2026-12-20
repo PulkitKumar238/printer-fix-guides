@@ -3,7 +3,7 @@
  *
  * A curated list of real, widely sold printer models across 10 manufacturers.
  * It powers instant autocomplete on /guide/model with zero network calls.
- * It is NOT exhaustive — unknown or misspelled models are still accepted
+ * It is NOT exhaustive - unknown or misspelled models are still accepted
  * (see the model page validation rules).
  */
 
@@ -234,7 +234,7 @@ export function searchPrinters(query: string, limit = 8, brands?: readonly Catal
   return [...brandHits, ...prefixHits, ...otherHits].slice(0, limit);
 }
 
-/** Popular models for one brand — the catalog is ordered roughly by popularity. */
+/** Popular models for one brand - the catalog is ordered roughly by popularity. */
 export function popularModels(brand: string, n = 8): string[] {
   return PRINTER_CATALOG.filter((entry) => entry.brand === brand)
     .slice(0, n)

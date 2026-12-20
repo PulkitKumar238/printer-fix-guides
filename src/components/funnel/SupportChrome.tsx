@@ -23,7 +23,7 @@ export function SupportHeader({ brand }: { brand?: string }) {
       {/* Announcement strip */}
       <div className="w-full bg-support-navy text-support-on-dark">
         <p className="mx-auto w-full max-w-7xl px-6 py-2 text-center text-sm sm:px-10">
-          Professional printer assistance — model identification, setup and troubleshooting guidance
+          Professional printer assistance: model identification, setup and troubleshooting guidance
         </p>
       </div>
 
@@ -38,7 +38,7 @@ export function SupportHeader({ brand }: { brand?: string }) {
         </div>
       </header>
 
-      {/* Secondary navigation — display only */}
+      {/* Secondary navigation - display only */}
       <nav className="w-full border-b border-border bg-background" aria-label="Site sections">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap gap-x-8 gap-y-1 px-6 py-3 sm:px-10" aria-hidden>
           {NAV_ITEMS.map((item) => (
@@ -73,7 +73,7 @@ const BRAND_ASSETS: Record<string, string> = {
   brother: "/images/brands/logos/brother.png",
 };
 
-/** Compact brand logo shown at the top-left of each brand page — no extra labels. */
+/** Compact brand logo shown at the top-left of each brand page - no extra labels. */
 export function BrandBadge({ brand }: { brand?: string | undefined }) {
   const label = brandName(brand);
   const asset = brand ? BRAND_ASSETS[brand] : undefined;

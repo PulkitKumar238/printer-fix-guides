@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 /* ------------------------------------------------------------------ */
-/* CONFIGURATION — fill these in when ready                            */
+/* CONFIGURATION - fill these in when ready                            */
 /* ------------------------------------------------------------------ */
 
 /** Email that receives callback requests via formsubmit.co. Leave empty until provided. */
@@ -51,6 +51,7 @@ export type FunnelSession = {
 };
 
 const KEY = "nextguide-session";
+const SESSION_UPDATED_EVENT = "nextguide:session-updated";
 
 function newId() {
   const r = Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -67,13 +68,24 @@ function read(): FunnelSession {
   return s;
 }
 
+/** Read the latest funnel selection when a persistent root widget opens. */
+export function readFunnelSession(): FunnelSession {
+  return read();
+}
+
 export function useFunnel() {
   const [session, setSession] = useState<FunnelSession | null>(null);
-  useEffect(() => setSession(read()), []);
+  useEffect(() => {
+    const sync = () => setSession(read());
+    window.addEventListener(SESSION_UPDATED_EVENT, sync);
+    sync();
+    return () => window.removeEventListener(SESSION_UPDATED_EVENT, sync);
+  }, []);
   const update = useCallback((patch: Partial<FunnelSession>) => {
     const next = { ...read(), ...patch };
     try { sessionStorage.setItem(KEY, JSON.stringify(next)); } catch {}
     setSession(next);
+    window.dispatchEvent(new Event(SESSION_UPDATED_EVENT));
   }, []);
   return { session, update };
 }

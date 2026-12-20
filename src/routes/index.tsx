@@ -4,9 +4,9 @@ import { HomeFooter } from "@/components/funnel/HomeFooter";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "PrinterFix Guides — Printer Support Guides" },
+      { title: "PrinterFix Guides | Printer Support Guides" },
       { name: "description", content: "Choose a printer issue and follow an independent support guide." },
-      { property: "og:title", content: "PrinterFix Guides — Printer Support Guides" },
+      { property: "og:title", content: "PrinterFix Guides | Printer Support Guides" },
       { property: "og:description", content: "Choose a printer issue and follow an independent support guide." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/")({
 });
 
 const issues = [
-  { slug: "setup", title: "New printer setup", description: "Unbox, connect, and print your first page — without the guesswork.", icon: "setup" },
+  { slug: "setup", title: "New printer setup", description: "Unbox, connect, and print your first page without the guesswork.", icon: "setup" },
   { slug: "offline", title: "Printer offline", description: 'Get a printer that says "offline" talking to your computer again.', icon: "offline" },
   { slug: "wifi", title: "Wi-Fi drops", description: "Stop a printer that connects fine, then drops off the network an hour later.", icon: "wifi" },
   { slug: "not-printing", title: "Not printing", description: "Connected and ready, but nothing comes out? Work through the causes in order.", icon: "not-printing" },
