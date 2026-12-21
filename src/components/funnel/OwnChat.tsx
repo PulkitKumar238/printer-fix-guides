@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Send, X } from "lucide-react";
 import { isValidPhone, readFunnelSession, useFunnel, type FunnelSession } from "@/lib/funnel";
-import { GENERIC_PRINTER_REPLY, printerQuestionReply } from "@/lib/printer-answers";
+import {
+  GENERIC_PRINTER_REPLY,
+  printerQuestionReply,
+  withQuickCallbackOffer,
+} from "@/lib/printer-answers";
 import {
   CHAT_OPEN_EVENT,
   CHAT_ISSUES,
@@ -27,7 +31,7 @@ function question(step: ChatStep) {
     case "name":
       return "Thanks! May I have your name, please?";
     case "phone":
-      return "What phone number can our printer support team use to contact you?";
+      return "What phone number can a support agent call to help you quickly?";
     case "review":
       return "Please check your details, then send your contact request.";
     case "sent":
@@ -62,6 +66,7 @@ export function OwnChat() {
   const startedAt = useRef(Date.now());
   const honeypot = useRef<HTMLInputElement>(null);
   const remindedFor = useRef<ChatStep | null>(null);
+  const contactOfferShown = useRef(false);
   const latestSession = chatSession ?? session;
   const allowed = chatAllowed(pathname);
 
@@ -82,6 +87,7 @@ export function OwnChat() {
     startedRef.current = true;
     startedAt.current = Date.now();
     remindedFor.current = null;
+    contactOfferShown.current = false;
     setStep("issue");
     setMessages([
       { role: "assistant", text: "👋 Hi! I’m Hazel, your automated printer help assistant." },
@@ -115,6 +121,7 @@ export function OwnChat() {
       setLauncherVisible(false);
       setPreviewText("");
       startedRef.current = false;
+      contactOfferShown.current = false;
       typingRef.current = false;
       if (replyTimer.current !== null) window.clearTimeout(replyTimer.current);
       replyTimer.current = null;
@@ -206,6 +213,15 @@ export function OwnChat() {
     reply(choice.label, "printer", `${choice.acknowledgment} ${question("printer")}`);
   };
 
+  const answerQuestion = (visitorText: string, answer: string) => {
+    if (!phone && !contactOfferShown.current) {
+      contactOfferShown.current = true;
+      reply(visitorText, name ? "phone" : "name", withQuickCallbackOffer(answer, Boolean(name)));
+      return;
+    }
+    reply(visitorText, step, answer);
+  };
+
   const submitAnswer = (event: FormEvent) => {
     event.preventDefault();
     if (typingRef.current) return;
@@ -213,11 +229,11 @@ export function OwnChat() {
     if (!value) return setError("Please type a message.");
     const answer = printerQuestionReply(value);
     if (step === "issue" || step === "review" || step === "sent") {
-      reply(value, step, answer ?? GENERIC_PRINTER_REPLY);
+      answerQuestion(value, answer ?? GENERIC_PRINTER_REPLY);
       return;
     }
     if (answer) {
-      reply(value, step, answer);
+      answerQuestion(value, answer);
       return;
     }
     if (step === "printer") {
@@ -230,7 +246,7 @@ export function OwnChat() {
     } else if (step === "phone") {
       if (!isValidPhone(value)) {
         if (/[a-z]/i.test(value)) {
-          reply(value, "phone", GENERIC_PRINTER_REPLY);
+          answerQuestion(value, GENERIC_PRINTER_REPLY);
           return;
         }
         return setError(
@@ -289,7 +305,7 @@ export function OwnChat() {
             {messages.map((message, index) => (
               <p
                 key={index}
-                className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${message.role === "visitor" ? "ml-auto bg-primary text-primary-foreground" : "mr-auto border border-border bg-background text-foreground"}`}
+                className={`max-w-[90%] whitespace-pre-line rounded-2xl px-4 py-3 text-sm leading-relaxed ${message.role === "visitor" ? "ml-auto bg-primary text-primary-foreground" : "mr-auto border border-border bg-background text-foreground"}`}
               >
                 {message.text}
               </p>

@@ -65,6 +65,13 @@ function has(words: string[], ...terms: string[]): boolean {
 export const GENERIC_PRINTER_REPLY =
   "I can help with that. What is the printer doing, and do you see an error message? Your brand and model will help me suggest a useful next step.";
 
+export function withQuickCallbackOffer(answer: string, hasName: boolean): string {
+  const followUp = hasName
+    ? "If you'd like a support agent to help quickly, what phone number can they call you on?"
+    : "If you'd like a support agent to help quickly, may I have your name? I'll ask for your phone number next.";
+  return `${answer}\n\n${followUp}`;
+}
+
 export function printerQuestionReply(message: string): string | null {
   const words = wordsIn(message);
   if (!words.length) return null;
