@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Send, X } from "lucide-react";
 import { isValidPhone, readFunnelSession, useFunnel, type FunnelSession } from "@/lib/funnel";
+import { GENERIC_PRINTER_REPLY, printerQuestionReply } from "@/lib/printer-answers";
 import {
   CHAT_OPEN_EVENT,
   CHAT_ISSUES,
@@ -52,6 +53,7 @@ export function OwnChat() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [unreadReminder, setUnreadReminder] = useState(false);
+  const [stickerDismissed, setStickerDismissed] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);
   const startedRef = useRef(false);
@@ -189,7 +191,7 @@ export function OwnChat() {
 
   const reply = (visitorText: string, next: ChatStep, assistantText: string) => {
     if (typingRef.current) return;
-    remindedFor.current = null;
+    remindedFor.current = step === "issue" && next === "issue" ? "issue" : null;
     setMessages((previous) => [...previous, { role: "visitor", text: visitorText }]);
     scheduleAssistant(assistantText, next);
     setInput("");
@@ -208,8 +210,17 @@ export function OwnChat() {
     event.preventDefault();
     if (typingRef.current) return;
     const value = input.trim();
+    if (!value) return setError("Please type a message.");
+    const answer = printerQuestionReply(value);
+    if (step === "issue" || step === "review" || step === "sent") {
+      reply(value, step, answer ?? GENERIC_PRINTER_REPLY);
+      return;
+    }
+    if (answer) {
+      reply(value, step, answer);
+      return;
+    }
     if (step === "printer") {
-      if (!value) return setError("Please enter your printer brand or model.");
       setPrinterDetails(value);
       reply(value, "name", question("name"));
     } else if (step === "name") {
@@ -217,10 +228,15 @@ export function OwnChat() {
       setName(value);
       reply(value, "phone", question("phone"));
     } else if (step === "phone") {
-      if (!isValidPhone(value))
+      if (!isValidPhone(value)) {
+        if (/[a-z]/i.test(value)) {
+          reply(value, "phone", GENERIC_PRINTER_REPLY);
+          return;
+        }
         return setError(
           "Please enter a valid phone number, including your country code if needed.",
         );
+      }
       setPhone(value);
       reply(value, "review", question("review"));
     }
@@ -312,14 +328,16 @@ export function OwnChat() {
                 ))}
               </div>
             )}
-            {(step === "printer" || step === "name" || step === "phone") && !typing && (
+            {!typing && (
               <form onSubmit={submitAnswer} className="flex gap-2">
                 <label className="sr-only" htmlFor="own-chat-answer">
                   {step === "printer"
-                    ? "Printer brand or model"
+                    ? "Printer brand, model, or question"
                     : step === "name"
-                      ? "Your name"
-                      : "Phone number"}
+                      ? "Your name or question"
+                      : step === "phone"
+                        ? "Phone number or question"
+                        : "Ask a printer question"}
                 </label>
                 <input
                   id="own-chat-answer"
@@ -328,16 +346,18 @@ export function OwnChat() {
                     setInput(event.target.value);
                     setError("");
                   }}
-                  type={step === "phone" ? "tel" : "text"}
-                  inputMode={step === "phone" ? "tel" : "text"}
+                  type="text"
+                  inputMode="text"
                   autoComplete={step === "name" ? "name" : step === "phone" ? "tel" : "off"}
-                  maxLength={step === "phone" ? 20 : 80}
+                  maxLength={280}
                   placeholder={
                     step === "printer"
-                      ? "Printer brand or model"
+                      ? "Brand, model, or question"
                       : step === "name"
-                        ? "Your name"
-                        : "Phone number"
+                        ? "Your name or question"
+                        : step === "phone"
+                          ? "Phone number or question"
+                          : "Ask a printer question"
                   }
                   className="min-w-0 flex-1 rounded-lg border border-input px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
                 />
@@ -349,6 +369,11 @@ export function OwnChat() {
                   <Send className="h-5 w-5" />
                 </button>
               </form>
+            )}
+            {!typing && (
+              <p className="text-xs text-muted-foreground">
+                You can ask a printer question anytime.
+              </p>
             )}
             {step === "review" && !typing && (
               <div className="space-y-2 text-sm">
@@ -406,6 +431,32 @@ export function OwnChat() {
         </section>
       ) : (
         <div className="space-y-2">
+          {!previewText && !stickerDismissed && (
+            <div className="relative ml-auto w-60 pr-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  start();
+                  setOpen(true);
+                }}
+                className="relative z-10 w-full rounded-xl bg-orange-500 px-5 py-5 text-center text-lg font-semibold italic leading-snug text-white shadow-lg hover:bg-orange-600"
+              >
+                Ask Hazel about your printer!
+              </button>
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0 left-1/2 h-5 w-5 rotate-45 bg-orange-500"
+              />
+              <button
+                type="button"
+                onClick={() => setStickerDismissed(true)}
+                className="absolute right-0 top-0 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-orange-600 text-white shadow"
+                aria-label="Dismiss chat prompt"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
           {previewText && (
             <button
               type="button"
