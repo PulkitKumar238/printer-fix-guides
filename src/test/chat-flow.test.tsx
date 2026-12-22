@@ -103,3 +103,29 @@ it("waits seven full seconds after the assistant's reply before reminding", () =
     vi.useRealTimers();
   }
 });
+
+it("gives the visitor seven fresh seconds to read after a minimized chat reopens", () => {
+  vi.useFakeTimers();
+  const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  try {
+    render(<OwnChat />);
+    tick(5100);
+    fireEvent.click(screen.getByLabelText(/Open printer help chat/));
+    tick(1100);
+    fireEvent.click(screen.getByRole("button", { name: "Printer is offline" }));
+    tick(1100);
+    fireEvent.click(screen.getByLabelText("Minimize chat"));
+    tick(6999);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    tick(1);
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    expect(screen.queryByText(/Still need help\?/)).toBeNull();
+    tick(6999);
+    expect(screen.queryByText(/Still need help\?/)).toBeNull();
+    tick(1);
+    expect(screen.getAllByText(/Still need help\?/)).toHaveLength(1);
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});

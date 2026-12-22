@@ -188,11 +188,12 @@ export function OwnChat() {
       if (shouldReopen) {
         reopened.current = true;
         setOpen(true);
+        return;
       }
       if (typingRef.current || remindedFor.current === step || input.trim()) return;
       remindedFor.current = step;
       setMessages((previous) => [...previous, { role: "assistant", text: reminder }]);
-      if (!open && !shouldReopen) {
+      if (!open) {
         setUnreadReminder(true);
         setPreviewText(reminder);
       }
