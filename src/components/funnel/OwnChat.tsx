@@ -224,7 +224,7 @@ export function OwnChat() {
   const askName = "If you’d like a callback from our independent support team, what’s your name?";
   const guide = (value: string, answer: string) => {
     if (
-      step === "help" &&
+      (step === "issue" || step === "help") &&
       !declined.current &&
       answer !== GENERIC_PRINTER_REPLY &&
       !answer.startsWith("Thanks for the error code")
@@ -252,6 +252,25 @@ export function OwnChat() {
       declined.current = true;
       setName("");
       return reply(value, "help", "No problem. We can keep troubleshooting here.");
+    }
+    if (
+      /^(?:i\s+)?(?:don['’]?t know|do not know|not sure|am not sure|['’]?m not sure|no idea)[.!]?$/i.test(
+        value,
+      )
+    ) {
+      if ((step === "issue" || step === "help") && !declined.current) {
+        return reply(
+          value,
+          "name",
+          "That's okay. You don't need to know the exact cause. Our support team can help you work it out. " +
+            askName,
+        );
+      }
+      return reply(
+        value,
+        step === "issue" ? "help" : step,
+        "No worries. If you have your printer nearby, check whether its display shows a message or a blinking light.",
+      );
     }
     if (
       step === "help" &&

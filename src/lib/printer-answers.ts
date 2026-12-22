@@ -68,7 +68,7 @@ function has(words: string[], ...terms: string[]): boolean {
 }
 
 export const GENERIC_PRINTER_REPLY =
-  "What happens when you try to print? For example, the printer might show as offline or leave a job in the queue.";
+  "I can help you narrow it down. Is the printer showing an error, having trouble connecting, or failing to print?";
 
 export function printerQuestionReply(message: string): string | null {
   const words = wordsIn(message.replace(/can[’']t/gi, "cannot"));
@@ -100,7 +100,7 @@ export function printerQuestionReply(message: string): string | null {
     return null;
 
   if (driver)
-    return "I can help with driver installation. Download the driver for your exact printer model and operating system from the manufacturer's official support site. Run the installer, then reconnect the printer. If it fails, tell me the error message and whether you use Windows or Mac.";
+    return "I can help with driver installation. Download the driver for your exact printer model and operating system from the manufacturer's official support site. Run the installer, then reconnect the printer. If it fails, what error message do you see?";
   if (offline)
     return "I understand the printer shows as offline. Check that it is powered on and connected to the same Wi-Fi network as your device. Restart the printer, clear any paused print queue, and try again. Is it connected by Wi-Fi or USB?";
   if (jam)
@@ -108,7 +108,7 @@ export function printerQuestionReply(message: string): string | null {
   if (wifi)
     return "I can help with the Wi-Fi connection. Restart the printer and router, then reconnect the printer to the correct network. Keep it near the router during setup. Does the printer show a connection error?";
   if (scan)
-    return "I can help with scanning. Check that the printer is connected, restart the printer and computer, then try the scan from your printer's software. If printing works but scanning does not, tell me your model and operating system.";
+    return "I can help with scanning. Check that the printer is connected, restart the printer and computer, then try the scan from your printer's software. Does scanning fail even when printing works?";
   if (ink)
     return "I can help with ink or toner. Check the cartridge is seated correctly and any protective tape has been removed. Look for a low-ink or cartridge warning on the printer. What message do you see?";
   if (error)

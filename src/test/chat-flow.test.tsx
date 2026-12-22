@@ -20,7 +20,7 @@ it("answers interruptions without advancing the callback prompts", () => {
     advance();
     send("how to connect printer");
     expect(screen.getByText(/help with the connection/i)).toBeTruthy();
-    expect(screen.queryByText(/what’s your name/i)).toBeNull();
+    expect(screen.getByText(/what’s your name/i)).toBeTruthy();
     expect(screen.queryByText(/best number/i)).toBeNull();
     send("how to install driev");
     expect(screen.getByText(/driver installation/)).toBeTruthy();
@@ -124,6 +124,32 @@ it("gives the visitor seven fresh seconds to read after a minimized chat reopens
     expect(screen.queryByText(/Still need help\?/)).toBeNull();
     tick(1);
     expect(screen.getAllByText(/Still need help\?/)).toHaveLength(1);
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
+it("reassures an uncertain visitor and asks one callback question at a time", () => {
+  vi.useFakeTimers();
+  const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  try {
+    render(<OwnChat />);
+    tick(5100);
+    fireEvent.click(screen.getByLabelText(/Open printer help chat/));
+    tick(1100);
+    const send = (value: string) => {
+      fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+      fireEvent.click(screen.getByLabelText("Send answer"));
+      tick(1100);
+    };
+    send("can you help me");
+    send("dont know");
+    expect(screen.getByText(/You don't need to know the exact cause/)).toBeTruthy();
+    expect(screen.getByLabelText("Your name or question")).toBeTruthy();
+    send("Alex Smith");
+    expect(screen.getByText(/Thanks, Alex Smith! What number/)).toBeTruthy();
+    expect(screen.getByLabelText("Phone number or question")).toBeTruthy();
   } finally {
     cleanup();
     vi.useRealTimers();
