@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  callbackDetails,
+  chatName,
   CHAT_OPEN_EVENT,
   CHAT_ISSUES,
   CHAT_LAUNCHER_MS,
@@ -38,12 +40,12 @@ describe("site-owned chat entry", () => {
   it("shows the launcher, greeting, then one issue reminder", () => {
     expect(CHAT_LAUNCHER_MS).toBe(5000);
     expect(CHAT_GREETING_MS).toBe(15000);
-    expect(CHAT_REMINDER_MS).toBe(10000);
+    expect(CHAT_REMINDER_MS).toBe(7000);
     expect(chatReminder("issue")).toContain("choose a printer issue");
-    expect(chatReminder("printer")).toBeNull();
-    expect(chatReminder("name")).toBeNull();
-    expect(chatReminder("phone")).toBeNull();
-    expect(chatReminder("review")).toBeNull();
+    expect(chatReminder("help")).toContain("printer question");
+    expect(chatReminder("name")).toContain("printer question");
+
+    expect(chatReminder("phone")).toContain("printer question");
     expect(chatReminder("sent")).toBeNull();
   });
 
@@ -85,4 +87,27 @@ describe("site-owned chat entry", () => {
     });
     fetchMock.mockRestore();
   });
+});
+
+it("recognizes introductions without treating printer symptoms as names", () => {
+  expect(chatName("my name is pulkit", false)).toBe("Pulkit");
+  expect(chatName("Alex Smith", true)).toBe("Alex Smith");
+  for (const text of [
+    "error 123",
+    "paper stuck",
+    "HP DeskJet",
+    "still not working",
+    "no thanks",
+    "I'm having trouble",
+  ])
+    expect(chatName(text, true)).toBeNull();
+});
+
+it("separates callback details from printer errors", () => {
+  expect(callbackDetails("Pulkit, +64 21 000 0000")).toEqual({
+    name: "Pulkit",
+    phone: "+64 21 000 0000",
+  });
+  expect(callbackDetails("my name is Pulkit and my number is 1234567890")?.name).toBe("Pulkit");
+  expect(callbackDetails("printer error 1234567890")).toBeNull();
 });

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  GENERIC_PRINTER_REPLY,
-  printerQuestionReply,
-  withQuickCallbackOffer,
-} from "@/lib/printer-answers";
+import { GENERIC_PRINTER_REPLY, printerQuestionReply } from "@/lib/printer-answers";
 
 describe("printer question replies", () => {
   it("recognizes a misspelled driver question", () => {
@@ -24,12 +20,7 @@ describe("printer question replies", () => {
     expect(printerQuestionReply("Can you help me with this?"))?.toBe(GENERIC_PRINTER_REPLY);
   });
 
-  it("offers a callback after the answer and asks for the phone last", () => {
-    expect(withQuickCallbackOffer("Here is a setup step.", false)).toContain(
-      "may I have your name? I'll ask for your phone number next.",
-    );
-    expect(withQuickCallbackOffer("Here is a setup step.", true)).toContain(
-      "what phone number can they call you on?",
-    );
+  it("asks for context when given an error code", () => {
+    expect(printerQuestionReply("0x000006BA")).toContain("Where did it appear");
   });
 });

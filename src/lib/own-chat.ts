@@ -1,20 +1,26 @@
-import { CALLBACK_RECIPIENT_EMAIL, brandName, issueLabel, type FunnelSession } from "./funnel";
+import {
+  isValidPhone,
+  CALLBACK_RECIPIENT_EMAIL,
+  brandName,
+  issueLabel,
+  type FunnelSession,
+} from "./funnel";
 
-export type ChatStep = "issue" | "printer" | "name" | "phone" | "review" | "sent";
+export type ChatStep = "issue" | "help" | "name" | "phone" | "sent";
 
 export const CHAT_LAUNCHER_MS = 5000;
 export const CHAT_GREETING_MS = 15000;
-export const CHAT_REMINDER_MS = 10000;
+export const CHAT_REMINDER_MS = 7000;
 export const CHAT_REPLY_DELAY_MS = 1100;
 
 export function chatReminder(step: ChatStep): string | null {
   switch (step) {
     case "issue":
       return "Still there? Please choose a printer issue below to continue.";
-    case "printer":
+    case "help":
     case "name":
     case "phone":
-    case "review":
+      return "Still need help? You can ask another printer question here.";
     case "sent":
       return null;
   }
@@ -96,7 +102,7 @@ export async function submitChatRequest(
     "Device type": session.device || "Not provided",
     "Connection type": session.connection || "Not provided",
     "Session ID": session.sessionId,
-    "Request source": "Automated chat",
+    "Request source": "Website chat",
   };
   const response = await fetch(
     `https://formsubmit.co/ajax/${encodeURIComponent(CALLBACK_RECIPIENT_EMAIL)}`,
@@ -106,7 +112,50 @@ export async function submitChatRequest(
       body: JSON.stringify(payload),
     },
   );
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || (data.success !== true && data.success !== "true"))
+  const data = await response.json().catch(() => null);
+  if (import.meta.env.DEV && (!response.ok || String(data?.success) !== "true")) {
+    const message = typeof data?.message === "string" ? data.message : "";
+    const reason =
+      response.status === 429
+        ? "rate limited"
+        : /activat|confirm your email/i.test(message)
+          ? "activation required"
+          : /captcha/i.test(message)
+            ? "captcha required"
+            : /referrer|referer|origin|localhost/i.test(message)
+              ? "origin check failed"
+              : data === null
+                ? "non-JSON response"
+                : "submission rejected";
+    throw new Error("FormSubmit HTTP " + response.status + " (" + reason + ")");
+  }
+  if (!response.ok || (data?.success !== true && data?.success !== "true"))
     throw new Error("Chat contact request failed");
+}
+
+export function chatName(text: string, expectingName: boolean) {
+  const intro = /^(?:my name is|my name['’]s|i am|i['’]m|this is)\s+/i;
+  if (!expectingName && !intro.test(text)) return null;
+  const candidate = text.replace(intro, "").replace(/[.!]$/, "").trim();
+  if (
+    candidate.length < 2 ||
+    candidate.length > 80 ||
+    !/^\p{L}[\p{L}\p{M}'’.-]*(?:\s+\p{L}[\p{L}\p{M}'’.-]*){0,3}$/u.test(candidate) ||
+    /\b(?:no|nope|thanks|yes|ok|hello|hi|help|please|hp|canon|epson|brother|offline|error|code|paper|jam|wifi|printer|printing|print|driver|not|working|stuck|still|it|is|the|my|i|can't|don't|need|want|call|me|having|trying|unable|getting|windows|usb|setup|connect)\b/i.test(
+      candidate,
+    )
+  )
+    return null;
+  return candidate.charAt(0).toUpperCase() + candidate.slice(1);
+}
+
+export function callbackDetails(text: string) {
+  const match = text
+    .trim()
+    .match(
+      /^(.+?)[,;:\s]+(?:and\s+)?(?:(?:my\s+)?(?:phone|number|phone number)(?:\s+is)?[:\s]+)?(\+?[\d(][\d(). -]*\d)$/i,
+    );
+  if (!match || !isValidPhone(match[2]!)) return null;
+  const name = chatName(match[1]!, true);
+  return name ? { name, phone: match[2]! } : null;
 }

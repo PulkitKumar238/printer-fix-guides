@@ -22,7 +22,12 @@ const QUESTION_WORDS = new Set([
 ]);
 
 function wordsIn(text: string): string[] {
-  return text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  return (
+    text
+      .toLowerCase()
+      .replace(/wi-fi/g, "wifi")
+      .match(/[a-z0-9]+/g) ?? []
+  );
 }
 
 function editDistance(left: string, right: string): number {
@@ -63,19 +68,14 @@ function has(words: string[], ...terms: string[]): boolean {
 }
 
 export const GENERIC_PRINTER_REPLY =
-  "I can help with that. What is the printer doing, and do you see an error message? Your brand and model will help me suggest a useful next step.";
-
-export function withQuickCallbackOffer(answer: string, hasName: boolean): string {
-  const followUp = hasName
-    ? "If you'd like a support agent to help quickly, what phone number can they call you on?"
-    : "If you'd like a support agent to help quickly, may I have your name? I'll ask for your phone number next.";
-  return `${answer}\n\n${followUp}`;
-}
+  "What happens when you try to print? For example, the printer might show as offline or leave a job in the queue.";
 
 export function printerQuestionReply(message: string): string | null {
-  const words = wordsIn(message);
+  const words = wordsIn(message.replace(/can[’']t/gi, "cannot"));
   if (!words.length) return null;
 
+  if (/^0x[a-f0-9]+$/i.test(message.trim()))
+    return "Thanks for the error code. Where did it appear, on the printer or your computer?";
   const driver = has(words, "driver", "drivers", "drive", "software");
   const offline = has(words, "offline");
   const wifi = has(words, "wifi", "wireless", "network", "router");
@@ -95,7 +95,7 @@ export function printerQuestionReply(message: string): string | null {
   if (
     !question &&
     !symptom &&
-    !(words.length >= 4 && (driver || wifi || scan || ink || connection || setup))
+    !(words.length >= 2 && (driver || wifi || scan || ink || connection || setup))
   )
     return null;
 

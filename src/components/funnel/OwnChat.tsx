@@ -2,12 +2,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Send, X } from "lucide-react";
 import { isValidPhone, readFunnelSession, useFunnel, type FunnelSession } from "@/lib/funnel";
+import { GENERIC_PRINTER_REPLY, printerQuestionReply } from "@/lib/printer-answers";
 import {
-  GENERIC_PRINTER_REPLY,
-  printerQuestionReply,
-  withQuickCallbackOffer,
-} from "@/lib/printer-answers";
-import {
+  callbackDetails,
+  chatName,
   CHAT_OPEN_EVENT,
   CHAT_ISSUES,
   CHAT_LAUNCHER_MS,
@@ -22,18 +20,10 @@ import {
 
 type Message = { role: "assistant" | "visitor"; text: string };
 
-function question(step: ChatStep) {
+function question(step: "issue" | "sent") {
   switch (step) {
     case "issue":
-      return "Our support team is here to help. Please choose the printer issue you're experiencing below.";
-    case "printer":
-      return "Which printer brand or model are you using? A brand name is fine if you don't know the model.";
-    case "name":
-      return "Thanks! May I have your name, please?";
-    case "phone":
-      return "What phone number can a support agent call to help you quickly?";
-    case "review":
-      return "Please check your details, then send your contact request.";
+      return "What printer issue are you having? Choose an option below or type your question.";
     case "sent":
       return "Your request was sent. Our team can contact you about your printer issue.";
   }
@@ -52,8 +42,7 @@ export function OwnChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [printerDetails, setPrinterDetails] = useState("");
+
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [unreadReminder, setUnreadReminder] = useState(false);
@@ -65,8 +54,10 @@ export function OwnChat() {
   const replyTimer = useRef<number | null>(null);
   const startedAt = useRef(Date.now());
   const honeypot = useRef<HTMLInputElement>(null);
+  const declined = useRef(false);
+  const minimized = useRef(false);
+  const reopened = useRef(false);
   const remindedFor = useRef<ChatStep | null>(null);
-  const contactOfferShown = useRef(false);
   const latestSession = chatSession ?? session;
   const allowed = chatAllowed(pathname);
 
@@ -85,22 +76,28 @@ export function OwnChat() {
 
   const begin = () => {
     startedRef.current = true;
+    declined.current = false;
+    minimized.current = false;
+    reopened.current = false;
     startedAt.current = Date.now();
     remindedFor.current = null;
-    contactOfferShown.current = false;
     setStep("issue");
     setMessages([
-      { role: "assistant", text: "👋 Hi! I’m Hazel, your automated printer help assistant." },
+      {
+        role: "assistant",
+        text: "👋 Hi! I’m Hazel, your digital printer assistant. I can help with printer questions, and our independent support team can help you by phone.",
+      },
     ]);
     scheduleAssistant(question("issue"));
     setInput("");
     setName("");
-    setPhone("");
-    setPrinterDetails("");
+
     setError("");
     setUnreadReminder(false);
     if (!openRef.current)
-      setPreviewText("👋 Hi! I’m Hazel, your automated printer help assistant.");
+      setPreviewText(
+        "👋 Hi! I’m Hazel, your digital printer assistant. I can help with printer questions, and our independent support team can help you by phone.",
+      );
     setStarted(true);
   };
 
@@ -121,7 +118,6 @@ export function OwnChat() {
       setLauncherVisible(false);
       setPreviewText("");
       startedRef.current = false;
-      contactOfferShown.current = false;
       typingRef.current = false;
       if (replyTimer.current !== null) window.clearTimeout(replyTimer.current);
       replyTimer.current = null;
@@ -168,7 +164,7 @@ export function OwnChat() {
   }, [session, started, step]);
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "nearest" });
+    bottom.current?.scrollIntoView?.({ block: "nearest" });
   }, [messages, open, step]);
 
   useEffect(() => {
@@ -181,24 +177,34 @@ export function OwnChat() {
 
   useEffect(() => {
     const reminder = chatReminder(step);
-    if (!allowed || !started || !reminder || remindedFor.current === step) return;
+    if (!allowed || !started || !reminder || typing || sending || error || declined.current) return;
+    const shouldReopen = !open && minimized.current && !reopened.current;
+    if (
+      !shouldReopen &&
+      (input.trim() || remindedFor.current === step || (!open && minimized.current))
+    )
+      return;
     const timer = window.setTimeout(() => {
-      if (remindedFor.current === step) return;
+      if (shouldReopen) {
+        reopened.current = true;
+        setOpen(true);
+      }
+      if (typingRef.current || remindedFor.current === step || input.trim()) return;
       remindedFor.current = step;
-      scheduleAssistant(reminder);
-      if (!openRef.current) {
+      setMessages((previous) => [...previous, { role: "assistant", text: reminder }]);
+      if (!open && !shouldReopen) {
         setUnreadReminder(true);
         setPreviewText(reminder);
       }
     }, CHAT_REMINDER_MS);
     return () => window.clearTimeout(timer);
-  }, [allowed, started, step, scheduleAssistant]);
+  }, [allowed, started, step, open, input, typing, sending, error]);
 
   if (!allowed || (!launcherVisible && !open)) return null;
 
   const reply = (visitorText: string, next: ChatStep, assistantText: string) => {
     if (typingRef.current) return;
-    remindedFor.current = step === "issue" && next === "issue" ? "issue" : null;
+    remindedFor.current = null;
     setMessages((previous) => [...previous, { role: "visitor", text: visitorText }]);
     scheduleAssistant(assistantText, next);
     setInput("");
@@ -210,55 +216,72 @@ export function OwnChat() {
     update({ issue: choice.value });
     const nextSession = { ...latestSession, issue: choice.value } as FunnelSession;
     setChatSession(nextSession);
-    reply(choice.label, "printer", `${choice.acknowledgment} ${question("printer")}`);
+    const guidance = printerQuestionReply(choice.label + "?");
+    guide(choice.label, guidance ?? choice.acknowledgment);
   };
 
-  const answerQuestion = (visitorText: string, answer: string) => {
-    if (!phone && !contactOfferShown.current) {
-      contactOfferShown.current = true;
-      reply(visitorText, name ? "phone" : "name", withQuickCallbackOffer(answer, Boolean(name)));
-      return;
-    }
-    reply(visitorText, step, answer);
+  const askName = "If you’d like a callback from our independent support team, what’s your name?";
+  const guide = (value: string, answer: string) => {
+    if (
+      step === "help" &&
+      !declined.current &&
+      answer !== GENERIC_PRINTER_REPLY &&
+      !answer.startsWith("Thanks for the error code")
+    ) {
+      const advice = answer.replace(/[^.!?]+\?$/, "").trim();
+      reply(value, "name", advice + "\n\n" + askName);
+    } else if (
+      (step === "name" || step === "phone") &&
+      answer !== GENERIC_PRINTER_REPLY &&
+      !answer.startsWith("Thanks for the error code")
+    ) {
+      reply(value, step, answer.replace(/[^.!?]+\?$/, "").trim());
+    } else reply(value, step === "issue" ? "help" : step, answer);
   };
 
+  const contact = step === "name" || step === "phone" ? callbackDetails(input) : null;
+  const requestingCall = !!contact || (step === "phone" && isValidPhone(input));
   const submitAnswer = (event: FormEvent) => {
     event.preventDefault();
-    if (typingRef.current) return;
     const value = input.trim();
-    if (!value) return setError("Please type a message.");
+    if (!value || typingRef.current || sending) return;
+    if (step === "sent")
+      return reply(value, "sent", printerQuestionReply(value) ?? GENERIC_PRINTER_REPLY);
+    if (/^(no thanks|no|skip|cancel|stop|no call|no callback)[.!]?$/i.test(value)) {
+      declined.current = true;
+      setName("");
+      return reply(value, "help", "No problem. We can keep troubleshooting here.");
+    }
+    if (
+      step === "help" &&
+      !declined.current &&
+      /^(?:still (?:not working|offline|broken)|didn['’]?t work|it didn['’]?t work|same (?:problem|issue))[.!]?$/i.test(
+        value,
+      )
+    )
+      return reply(value, "name", "Sorry that didn’t fix it. " + askName);
+    if (contact) return void sendRequest(contact.phone, contact.name);
     const answer = printerQuestionReply(value);
-    if (step === "issue" || step === "review" || step === "sent") {
-      answerQuestion(value, answer ?? GENERIC_PRINTER_REPLY);
-      return;
+    if (answer && answer !== GENERIC_PRINTER_REPLY) return guide(value, answer);
+    const visitor =
+      chatName(value, false) ?? (step === "name" && !answer ? chatName(value, true) : null);
+    if (visitor) {
+      setName(visitor);
+      return reply(
+        value,
+        "phone",
+        `Thanks, ${visitor}! What number should our independent support team call you on?`,
+      );
     }
-    if (answer) {
-      answerQuestion(value, answer);
-      return;
-    }
-    if (step === "printer") {
-      setPrinterDetails(value);
-      reply(value, "name", question("name"));
-    } else if (step === "name") {
-      if (value.length < 2 || value.length > 80) return setError("Please enter your name.");
-      setName(value);
-      reply(value, "phone", question("phone"));
-    } else if (step === "phone") {
-      if (!isValidPhone(value)) {
-        if (/[a-z]/i.test(value)) {
-          answerQuestion(value, GENERIC_PRINTER_REPLY);
-          return;
-        }
-        return setError(
-          "Please enter a valid phone number, including your country code if needed.",
-        );
-      }
-      setPhone(value);
-      reply(value, "review", question("review"));
-    }
+    if (step === "phone" && isValidPhone(value)) return void sendRequest(value);
+    if (step === "phone" && /^[+\d(). -]+$/.test(value))
+      return setError("Check the number and include your area code.");
+    if (/^(?:please )?(?:call me|request a callback|callback)$/i.test(value) && !name)
+      return reply(value, "name", askName);
+    guide(value, answer ?? GENERIC_PRINTER_REPLY);
   };
 
-  const sendRequest = async () => {
+  const sendRequest = async (phone: string, visitorName = name) => {
     if (sending || typingRef.current || !latestSession) return;
     if (honeypot.current?.value) return;
     if (Date.now() - startedAt.current < 2000) {
@@ -268,10 +291,21 @@ export function OwnChat() {
     setSending(true);
     setError("");
     try {
-      await submitChatRequest(latestSession, name, phone, printerDetails);
+      await submitChatRequest(latestSession, visitorName, phone);
+      setInput("");
+      setMessages((prev) => [
+        ...prev,
+        { role: "visitor", text: "Callback requested for •••• " + phone.slice(-4) },
+      ]);
       scheduleAssistant(question("sent"), "sent");
-    } catch {
-      setError("We couldn’t send your request. Please try again.");
+    } catch (error) {
+      const detail =
+        error instanceof Error && error.message.startsWith("FormSubmit HTTP ")
+          ? error.message
+          : error instanceof TypeError
+            ? "Network or browser error. No HTTP response available."
+            : "Request configuration or client error.";
+      setError(import.meta.env.DEV ? detail : "We couldn’t send your request. Please try again.");
     } finally {
       setSending(false);
     }
@@ -282,19 +316,22 @@ export function OwnChat() {
       {open ? (
         <section
           className="flex h-[min(600px,calc(100dvh-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
-          aria-label="Automated printer help chat"
+          aria-label="Printer help chat"
         >
           <header className="flex items-center justify-between bg-primary px-4 py-3 text-primary-foreground">
             <div className="flex items-center gap-3">
               <MessageCircle className="h-6 w-6" aria-hidden />
               <div>
                 <p className="font-bold">Printer Help Chat</p>
-                <p className="text-xs opacity-90">Hazel · automated assistant</p>
+                <p className="text-xs opacity-90">Hazel · digital assistant</p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                minimized.current = true;
+                setOpen(false);
+              }}
               className="rounded p-1 hover:bg-white/15"
               aria-label="Minimize chat"
             >
@@ -329,7 +366,7 @@ export function OwnChat() {
             )}
             <div ref={bottom} />
           </div>
-          <div className="space-y-3 border-t border-border bg-background p-4">
+          <div className="max-h-[65%] overflow-y-auto space-y-3 border-t border-border bg-background p-4">
             {step === "issue" && !typing && (
               <div className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto pr-1">
                 {CHAT_ISSUES.map((choice) => (
@@ -345,85 +382,54 @@ export function OwnChat() {
               </div>
             )}
             {!typing && (
-              <form onSubmit={submitAnswer} className="flex gap-2">
-                <label className="sr-only" htmlFor="own-chat-answer">
-                  {step === "printer"
-                    ? "Printer brand, model, or question"
-                    : step === "name"
-                      ? "Your name or question"
-                      : step === "phone"
-                        ? "Phone number or question"
-                        : "Ask a printer question"}
-                </label>
-                <input
-                  id="own-chat-answer"
-                  value={input}
-                  onChange={(event) => {
-                    setInput(event.target.value);
-                    setError("");
-                  }}
-                  type="text"
-                  inputMode="text"
-                  autoComplete={step === "name" ? "name" : step === "phone" ? "tel" : "off"}
-                  maxLength={280}
-                  placeholder={
-                    step === "printer"
-                      ? "Brand, model, or question"
-                      : step === "name"
+              <>
+                <form onSubmit={submitAnswer} className="flex gap-2">
+                  <input
+                    aria-label={
+                      step === "name"
                         ? "Your name or question"
                         : step === "phone"
                           ? "Phone number or question"
                           : "Ask a printer question"
-                  }
-                  className="min-w-0 flex-1 rounded-lg border border-input px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg bg-primary px-3 text-primary-foreground"
-                  aria-label="Send answer"
-                >
-                  <Send className="h-5 w-5" />
-                </button>
-              </form>
-            )}
-            {!typing && (
-              <p className="text-xs text-muted-foreground">
-                You can ask a printer question anytime.
-              </p>
-            )}
-            {step === "review" && !typing && (
-              <div className="space-y-2 text-sm">
-                <p className="text-muted-foreground">
-                  Name: <strong className="text-foreground">{name}</strong>
-                  <br />
-                  Printer: <strong className="text-foreground">{printerDetails}</strong>
-                  <br />
-                  Phone: <strong className="text-foreground">{phone}</strong>
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  By sending, you ask our printer support team to contact you about this request.
-                </p>
-                <button
-                  type="button"
-                  disabled={sending}
-                  onClick={sendRequest}
-                  className="w-full rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground disabled:opacity-50"
-                >
-                  {sending ? "Sending…" : "Send my details"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    remindedFor.current = null;
-                    setStep("name");
-                    setInput(name);
-                    setError("");
-                  }}
-                  className="text-primary underline"
-                >
-                  Edit details
-                </button>
-              </div>
+                    }
+                    disabled={sending}
+                    placeholder={
+                      step === "phone"
+                        ? "Phone number or question"
+                        : step === "name"
+                          ? "Your name or question"
+                          : "Describe the issue or error"
+                    }
+                    autoComplete="off"
+                    maxLength={280}
+                    value={input}
+                    onChange={(e) => {
+                      setError("");
+                      setInput(e.target.value);
+                    }}
+                    className="min-w-0 flex-1 rounded-lg border border-input px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending}
+                    aria-label={requestingCall ? "Send callback request" : "Send answer"}
+                    className="rounded-lg bg-primary px-3 text-primary-foreground"
+                  >
+                    {sending ? "Sending…" : <Send className="h-5 w-5" />}
+                  </button>
+                </form>
+                {step === "help" && (
+                  <div className="flex justify-between text-sm text-primary">
+                    <button onClick={() => setStep("issue")}>Show issues</button>
+                    <button
+                      className="font-semibold"
+                      onClick={() => reply("Request a callback", "name", askName)}
+                    >
+                      Request a callback
+                    </button>
+                  </div>
+                )}
+              </>
             )}
             {step === "sent" && (
               <p className="text-sm text-muted-foreground">
