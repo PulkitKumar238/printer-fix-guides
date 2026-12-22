@@ -12,15 +12,16 @@ export const CHAT_LAUNCHER_MS = 5000;
 export const CHAT_GREETING_MS = 15000;
 export const CHAT_REMINDER_MS = 7000;
 export const CHAT_REPLY_DELAY_MS = 1100;
+export const CHAT_REQUEST_TIMEOUT_MS = 10000;
 
 export function chatReminder(step: ChatStep): string | null {
   switch (step) {
     case "issue":
       return "Still there? Please choose a printer issue below to continue.";
     case "help":
+      return "Still need help? You can ask another printer question here.";
     case "name":
     case "phone":
-      return "Still need help? You can ask another printer question here.";
     case "sent":
       return null;
   }
@@ -104,33 +105,40 @@ export async function submitChatRequest(
     "Session ID": session.sessionId,
     "Request source": "Website chat",
   };
-  const response = await fetch(
-    `https://formsubmit.co/ajax/${encodeURIComponent(CALLBACK_RECIPIENT_EMAIL)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(payload),
-    },
-  );
-  const data = await response.json().catch(() => null);
-  if (import.meta.env.DEV && (!response.ok || String(data?.success) !== "true")) {
-    const message = typeof data?.message === "string" ? data.message : "";
-    const reason =
-      response.status === 429
-        ? "rate limited"
-        : /activat|confirm your email/i.test(message)
-          ? "activation required"
-          : /captcha/i.test(message)
-            ? "captcha required"
-            : /referrer|referer|origin|localhost/i.test(message)
-              ? "origin check failed"
-              : data === null
-                ? "non-JSON response"
-                : "submission rejected";
-    throw new Error("FormSubmit HTTP " + response.status + " (" + reason + ")");
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), CHAT_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(
+      `https://formsubmit.co/ajax/${encodeURIComponent(CALLBACK_RECIPIENT_EMAIL)}`,
+      {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
+    const data = await response.json().catch(() => null);
+    if (import.meta.env.DEV && (!response.ok || String(data?.success) !== "true")) {
+      const message = typeof data?.message === "string" ? data.message : "";
+      const reason =
+        response.status === 429
+          ? "rate limited"
+          : /activat|confirm your email/i.test(message)
+            ? "activation required"
+            : /captcha/i.test(message)
+              ? "captcha required"
+              : /referrer|referer|origin|localhost/i.test(message)
+                ? "origin check failed"
+                : data === null
+                  ? "non-JSON response"
+                  : "submission rejected";
+      throw new Error("FormSubmit HTTP " + response.status + " (" + reason + ")");
+    }
+    if (!response.ok || (data?.success !== true && data?.success !== "true"))
+      throw new Error("Chat contact request failed");
+  } finally {
+    window.clearTimeout(timeout);
   }
-  if (!response.ok || (data?.success !== true && data?.success !== "true"))
-    throw new Error("Chat contact request failed");
 }
 
 export function chatName(text: string, expectingName: boolean) {

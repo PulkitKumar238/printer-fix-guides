@@ -45,6 +45,9 @@ export function OwnChat() {
 
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [retryContact, setRetryContact] = useState<{ name: string; phone: string } | null>(null);
+  const sendingRef = useRef(false);
+  const conversationVersion = useRef(0);
   const [unreadReminder, setUnreadReminder] = useState(false);
   const [stickerDismissed, setStickerDismissed] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -75,6 +78,8 @@ export function OwnChat() {
   }, []);
 
   const begin = () => {
+    conversationVersion.current += 1;
+    setRetryContact(null);
     startedRef.current = true;
     declined.current = false;
     minimized.current = false;
@@ -117,6 +122,10 @@ export function OwnChat() {
       setOpen(false);
       setLauncherVisible(false);
       setPreviewText("");
+      conversationVersion.current += 1;
+      sendingRef.current = false;
+      setSending(false);
+      setRetryContact(null);
       startedRef.current = false;
       typingRef.current = false;
       if (replyTimer.current !== null) window.clearTimeout(replyTimer.current);
@@ -177,11 +186,12 @@ export function OwnChat() {
 
   useEffect(() => {
     const reminder = chatReminder(step);
-    if (!allowed || !started || !reminder || typing || sending || error || declined.current) return;
+    if (!allowed || !started || step === "sent" || typing || sending || error || declined.current)
+      return;
     const shouldReopen = !open && minimized.current && !reopened.current;
     if (
       !shouldReopen &&
-      (input.trim() || remindedFor.current === step || (!open && minimized.current))
+      (!reminder || input.trim() || remindedFor.current === step || (!open && minimized.current))
     )
       return;
     const timer = window.setTimeout(() => {
@@ -190,7 +200,7 @@ export function OwnChat() {
         setOpen(true);
         return;
       }
-      if (typingRef.current || remindedFor.current === step || input.trim()) return;
+      if (!reminder || typingRef.current || remindedFor.current === step || input.trim()) return;
       remindedFor.current = step;
       setMessages((previous) => [...previous, { role: "assistant", text: reminder }]);
       if (!open) {
@@ -250,6 +260,7 @@ export function OwnChat() {
       return reply(value, "sent", printerQuestionReply(value) ?? GENERIC_PRINTER_REPLY);
     if (/^(no thanks|no|skip|cancel|stop|no call|no callback)[.!]?$/i.test(value)) {
       declined.current = true;
+      setRetryContact(null);
       setName("");
       return reply(value, "help", "No problem. We can keep troubleshooting here.");
     }
@@ -301,33 +312,51 @@ export function OwnChat() {
     guide(value, answer ?? GENERIC_PRINTER_REPLY);
   };
 
-  const sendRequest = async (phone: string, visitorName = name) => {
-    if (sending || typingRef.current || !latestSession) return;
+  const sendRequest = async (phone: string, visitorName = name, retry = false) => {
+    if (sendingRef.current || typingRef.current || !latestSession) return;
     if (honeypot.current?.value) return;
     if (Date.now() - startedAt.current < 2000) {
       setError("Please wait a moment and try again.");
       return;
     }
+    const version = conversationVersion.current;
+    sendingRef.current = true;
     setSending(true);
     setError("");
+    setRetryContact(null);
+    setInput("");
+    setName(visitorName);
+    setStep("phone");
+    if (!retry) {
+      setMessages((previous) => [...previous, { role: "visitor", text: phone }]);
+    }
     try {
       await submitChatRequest(latestSession, visitorName, phone);
-      setInput("");
-      setMessages((prev) => [
-        ...prev,
-        { role: "visitor", text: "Callback requested for •••• " + phone.slice(-4) },
-      ]);
-      scheduleAssistant(question("sent"), "sent");
+      if (conversationVersion.current !== version) return;
+      setMessages((previous) => [...previous, { role: "assistant", text: question("sent") }]);
+      setStep("sent");
     } catch (error) {
+      if (conversationVersion.current !== version) return;
+      setRetryContact({ name: visitorName, phone });
+      setMessages((previous) => [
+        ...previous,
+        {
+          role: "assistant",
+          text: "I received your number here, but the callback request could not be confirmed. You can retry or keep asking printer questions.",
+        },
+      ]);
       const detail =
         error instanceof Error && error.message.startsWith("FormSubmit HTTP ")
           ? error.message
-          : error instanceof TypeError
-            ? "Network or browser error. No HTTP response available."
-            : "Request configuration or client error.";
-      setError(import.meta.env.DEV ? detail : "We couldn’t send your request. Please try again.");
+          : error instanceof Error && error.name === "AbortError"
+            ? "FormSubmit request timed out."
+            : "Network or submission error.";
+      if (import.meta.env.DEV) setError(detail);
     } finally {
-      setSending(false);
+      if (conversationVersion.current === version) {
+        sendingRef.current = false;
+        setSending(false);
+      }
     }
   };
 
@@ -435,9 +464,23 @@ export function OwnChat() {
                     aria-label={requestingCall ? "Send callback request" : "Send answer"}
                     className="rounded-lg bg-primary px-3 text-primary-foreground"
                   >
-                    {sending ? "Sending…" : <Send className="h-5 w-5" />}
+                    <Send className="h-5 w-5" />
                   </button>
                 </form>
+                {sending && (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    Requesting callback…
+                  </p>
+                )}
+                {retryContact && !sending && (
+                  <button
+                    type="button"
+                    className="text-sm font-semibold text-primary underline"
+                    onClick={() => void sendRequest(retryContact.phone, retryContact.name, true)}
+                  >
+                    Retry callback request
+                  </button>
+                )}
                 {step === "help" && (
                   <div className="flex justify-between text-sm text-primary">
                     <button onClick={() => setStep("issue")}>Show issues</button>

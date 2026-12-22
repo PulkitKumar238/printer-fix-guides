@@ -43,9 +43,9 @@ describe("site-owned chat entry", () => {
     expect(CHAT_REMINDER_MS).toBe(7000);
     expect(chatReminder("issue")).toContain("choose a printer issue");
     expect(chatReminder("help")).toContain("printer question");
-    expect(chatReminder("name")).toContain("printer question");
+    expect(chatReminder("name")).toBeNull();
 
-    expect(chatReminder("phone")).toContain("printer question");
+    expect(chatReminder("phone")).toBeNull();
     expect(chatReminder("sent")).toBeNull();
   });
 

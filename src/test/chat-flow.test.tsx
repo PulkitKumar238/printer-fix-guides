@@ -27,6 +27,8 @@ it("answers interruptions without advancing the callback prompts", () => {
     expect(screen.getByLabelText("Your name or question")).toBeTruthy();
     send("my name is pulkit");
     expect(screen.getByText(/Thanks, Pulkit! What number/)).toBeTruthy();
+    advance(20000);
+    expect(screen.queryByText(/Still need help\?/)).toBeNull();
     send("paper jam");
     expect(screen.getByLabelText("Phone number or question")).toBeTruthy();
   } finally {
@@ -97,14 +99,14 @@ it("waits seven full seconds after the assistant's reply before reminding", () =
     tick(6999);
     expect(screen.queryByText(/Still need help\?/)).toBeNull();
     tick(1);
-    expect(screen.getAllByText(/Still need help\?/)).toHaveLength(1);
+    expect(screen.queryByText(/Still need help\?/)).toBeNull();
   } finally {
     cleanup();
     vi.useRealTimers();
   }
 });
 
-it("gives the visitor seven fresh seconds to read after a minimized chat reopens", () => {
+it("reopens after seven seconds without interrupting the name prompt", () => {
   vi.useFakeTimers();
   const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
   try {
@@ -123,7 +125,7 @@ it("gives the visitor seven fresh seconds to read after a minimized chat reopens
     tick(6999);
     expect(screen.queryByText(/Still need help\?/)).toBeNull();
     tick(1);
-    expect(screen.getAllByText(/Still need help\?/)).toHaveLength(1);
+    expect(screen.queryByText(/Still need help\?/)).toBeNull();
   } finally {
     cleanup();
     vi.useRealTimers();
@@ -151,6 +153,50 @@ it("reassures an uncertain visitor and asks one callback question at a time", ()
     expect(screen.getByText(/Thanks, Alex Smith! What number/)).toBeTruthy();
     expect(screen.getByLabelText("Phone number or question")).toBeTruthy();
   } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
+it("shows the number immediately and allows retry after a delivery timeout", async () => {
+  vi.useFakeTimers();
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementationOnce(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    )
+    .mockResolvedValueOnce(new Response(JSON.stringify({ success: true })));
+  const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  try {
+    render(<OwnChat />);
+    tick(5100);
+    fireEvent.click(screen.getByLabelText(/Open printer help chat/));
+    tick(1200);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "my name is Alex" } });
+    fireEvent.click(screen.getByLabelText("Send answer"));
+    tick(1200);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "+1 202 555 0142" } });
+    fireEvent.click(screen.getByLabelText("Send callback request"));
+    expect(screen.getByText("+1 202 555 0142")).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByText(/Your request was sent/)).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(10000);
+    });
+    expect(screen.getByText(/callback request could not be confirmed/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry callback request" }));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText("+1 202 555 0142")).toHaveLength(1);
+    expect(screen.getByText(/Your request was sent/)).toBeTruthy();
+  } finally {
+    fetchMock.mockRestore();
     cleanup();
     vi.useRealTimers();
   }
