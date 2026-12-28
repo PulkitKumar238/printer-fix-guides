@@ -1,7 +1,10 @@
-import { it, expect, vi } from "vitest";
+import { CHAT_AUTO_OPEN_EVENT, CHAT_OPEN_EVENT } from "@/lib/own-chat";
+import { beforeEach, it, expect, vi } from "vitest";
 import { render, screen, act, fireEvent, cleanup } from "@testing-library/react";
 import { OwnChat } from "@/components/funnel/OwnChat";
-vi.mock("@tanstack/react-router", () => ({ useRouterState: () => "/guide/model" }));
+beforeEach(() => window.sessionStorage.clear());
+const route = vi.hoisted(() => ({ pathname: "/guide/model" }));
+vi.mock("@tanstack/react-router", () => ({ useRouterState: () => route.pathname }));
 it("answers interruptions without advancing the callback prompts", () => {
   vi.useFakeTimers();
   const advance = (ms = 1200) =>
@@ -87,11 +90,11 @@ it("waits seven full seconds after the assistant's reply before reminding", () =
     fireEvent.click(screen.getByLabelText(/Open printer help chat/));
     tick(1100);
     tick(6999);
-    expect(screen.queryByText(/Still there\?/)).toBeNull();
+    expect(screen.queryByText(/type a few words/)).toBeNull();
     tick(1);
-    expect(screen.getAllByText(/Still there\?/)).toHaveLength(1);
+    expect(screen.getAllByText(/type a few words/)).toHaveLength(1);
     tick(14000);
-    expect(screen.getAllByText(/Still there\?/)).toHaveLength(1);
+    expect(screen.getAllByText(/type a few words/)).toHaveLength(1);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "how to connect printer" } });
     fireEvent.click(screen.getByLabelText("Send answer"));
     tick(1100);
@@ -113,7 +116,8 @@ it("reopens after seven seconds without interrupting the name prompt", () => {
     tick(5100);
     fireEvent.click(screen.getByLabelText(/Open printer help chat/));
     tick(1100);
-    fireEvent.click(screen.getByRole("button", { name: "Printer is offline" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Printer is offline" } });
+    fireEvent.click(screen.getByLabelText("Send answer"));
     tick(1100);
     fireEvent.click(screen.getByLabelText("Minimize chat"));
     tick(6999);
@@ -198,6 +202,58 @@ it("shows the number immediately and allows retry after a delivery timeout", asy
     expect(screen.getByText(/Your request was sent/)).toBeTruthy();
   } finally {
     fetchMock.mockRestore();
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
+it("starts the issue reminder on opening the steps chat after a long model preview", () => {
+  vi.useFakeTimers();
+  const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  try {
+    const view = render(<OwnChat />);
+    tick(15000);
+    tick(1100);
+    tick(60000);
+    route.pathname = "/guide/steps";
+    view.rerender(<OwnChat />);
+    tick(5000);
+    expect(screen.queryByText(/type a few words/)).toBeNull();
+    act(() => window.dispatchEvent(new CustomEvent(CHAT_AUTO_OPEN_EVENT)));
+    expect(screen.queryByRole("button", { name: "Printer is offline" })).toBeNull();
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    tick(6999);
+    expect(screen.queryByText(/type a few words/)).toBeNull();
+    tick(1);
+    expect(screen.getAllByText(/type a few words/)).toHaveLength(1);
+  } finally {
+    route.pathname = "/guide/model";
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
+it("respects a visitor who minimized chat before the steps countdown finishes", () => {
+  vi.useFakeTimers();
+  const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  try {
+    route.pathname = "/guide/steps";
+    render(<OwnChat />);
+    fireEvent.click(screen.getByLabelText(/Open printer help chat/));
+    tick(1100);
+    fireEvent.click(screen.getByLabelText("Minimize chat"));
+    tick(3900);
+    act(() => window.dispatchEvent(new CustomEvent(CHAT_AUTO_OPEN_EVENT)));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    tick(3099);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    tick(1);
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Minimize chat"));
+    act(() => window.dispatchEvent(new CustomEvent(CHAT_OPEN_EVENT)));
+    expect(screen.getByRole("textbox")).toBeTruthy();
+  } finally {
+    route.pathname = "/guide/model";
     cleanup();
     vi.useRealTimers();
   }

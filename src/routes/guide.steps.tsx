@@ -185,7 +185,7 @@ function GuidedProcess({ s, update }: { s: FunnelSession; update: U }) {
             <h2 className="text-2xl font-bold text-foreground sm:text-3xl">Printer Review Complete</h2>
           </div>
           <p className="mt-3 text-lg text-foreground sm:text-xl">
-            Your selected printer details are ready. This guide has not scanned your device. If you still need help, our independent support team can assist.
+            Your selected printer details are ready. This guide has not scanned your device. If you still need help, you can request a call from PrinterFix.
           </p>
         </div>
       </div>

@@ -17,7 +17,7 @@ export const CHAT_REQUEST_TIMEOUT_MS = 10000;
 export function chatReminder(step: ChatStep): string | null {
   switch (step) {
     case "issue":
-      return "Still there? Please choose a printer issue below to continue.";
+      return "You can type a few words about the issue, like “printer offline” or “paper jam”.";
     case "help":
       return "Still need help? You can ask another printer question here.";
     case "details":
@@ -27,59 +27,17 @@ export function chatReminder(step: ChatStep): string | null {
   }
 }
 
-export const CHAT_ISSUES = [
-  {
-    value: "offline",
-    label: "Printer is offline",
-    acknowledgment: "Got it. Your printer is offline.",
-  },
-  {
-    value: "not-printing",
-    label: "Printer is not printing",
-    acknowledgment: "Got it. Your printer isn't printing.",
-  },
-  {
-    value: "wifi",
-    label: "Wi-Fi keeps disconnecting",
-    acknowledgment: "Got it. Your printer keeps losing its Wi-Fi connection.",
-  },
-  {
-    value: "not-connecting",
-    label: "Printer won't connect",
-    acknowledgment: "Got it. Your printer isn't connecting.",
-  },
-  {
-    value: "setup",
-    label: "New printer setup",
-    acknowledgment: "Got it. You need help setting up a new printer.",
-  },
-  {
-    value: "scanner",
-    label: "Scanner is not working",
-    acknowledgment: "Got it. The scanner isn't working.",
-  },
-  {
-    value: "driver",
-    label: "Driver or software issue",
-    acknowledgment: "Got it. You're having a printer driver or software issue.",
-  },
-  {
-    value: "other",
-    label: "Something else",
-    acknowledgment: "Got it. You need help with another printer issue.",
-  },
-] as const;
-
 export const CHAT_OPEN_EVENT = "nextguide:open-chat";
+export const CHAT_AUTO_OPEN_EVENT = "nextguide:auto-open-chat";
 
 export function chatAllowed(pathname: string): boolean {
   return /^\/guide\/(model|steps)\/?$/.test(pathname);
 }
 
-export function openOwnChat(session?: FunnelSession) {
+export function openOwnChat(session?: FunnelSession, automatic = false) {
   if (typeof window === "undefined" || !chatAllowed(window.location.pathname)) return;
   window.dispatchEvent(
-    new CustomEvent<FunnelSession | undefined>(CHAT_OPEN_EVENT, { detail: session }),
+    new CustomEvent(automatic ? CHAT_AUTO_OPEN_EVENT : CHAT_OPEN_EVENT, { detail: session }),
   );
 }
 

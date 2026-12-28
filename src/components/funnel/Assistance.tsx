@@ -28,7 +28,7 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
 }) {
   const navigate = useNavigate();
   const [countdown, setCountdown] = useState<number | null>(autoChat ? AUTO_CHAT_SECONDS : null);
-  const [timerFinished, setTimerFinished] = useState(false);
+
   const [barFull, setBarFull] = useState(false);
 
   // Start the progress bar on the next frame so its width animates over the full countdown.
@@ -38,29 +38,32 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
     return () => window.cancelAnimationFrame(frame);
   }, [autoChat]);
 
-  const startChat = () => {
+  const startChat = (automatic = false) => {
     setCountdown(null);
-    openOwnChat(session);
+    openOwnChat(session, automatic);
   };
 
   useEffect(() => {
+    if (session?.callbackSent) { setCountdown(null); return; }
     if (countdown === null) return;
-    if (countdown <= 0) { setTimerFinished(true); startChat(); return; }
+    if (countdown <= 0) { startChat(true); return; }
     const timer = window.setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [countdown]);
+  }, [countdown, session?.callbackSent]);
 
   return (
     <section className={prominent ? "" : "border-t border-border pt-6"}>
       {/* Countdown and callback sit side by side on wide screens so both stay large and visible. */}
       <div className="grid gap-5 md:grid-cols-[1.4fr_1fr]">
-      {(countdown !== null || timerFinished) && (
+      {session?.callbackSent && <p className="rounded-xl bg-accent p-6 text-lg" role="status">Your callback request was sent. Reference: {session.sessionId}</p>}
+      {!session?.callbackSent && autoChat && (
         <div className="flex flex-col justify-center rounded-xl bg-accent p-6" role="status" aria-live="polite">
           <p className="flex items-center gap-3 text-xl font-bold text-foreground sm:text-2xl">
             <Headphones className="h-7 w-7 text-primary" aria-hidden />
-            Opening your printer help chat...
+            {countdown === null ? "Printer help chat" : "Opening your printer help chat..."}
           </p>
+          {countdown !== null && <>
           <p className="mt-3 text-center text-6xl font-bold tabular-nums text-primary sm:text-7xl">
             00:{String(countdown ?? 0).padStart(2, "0")}
           </p>
@@ -70,6 +73,8 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
               style={{ width: barFull ? "100%" : "0%", transition: `width ${AUTO_CHAT_SECONDS}s linear` }}
             />
           </div>
+          </>}
+          {countdown === null && <button type="button" onClick={() => startChat()} className="mt-4 rounded-lg bg-primary px-4 py-3 font-bold text-primary-foreground">Open chat</button>}
           <p className="mt-4 text-center text-lg text-foreground">
             {countdown
               ? `Your chat assistant will open automatically in ${countdown} second${countdown === 1 ? "" : "s"}.`
@@ -77,7 +82,7 @@ export function Assistance({ prominent = true, session, autoChat = false }: {
           </p>
         </div>
       )}
-        <OptionCard Icon={Phone} title="Request Call Back" desc="We'll call you with your details ready." onClick={() => navigate({ to: "/guide/callback" })} />
+        {!session?.callbackSent && <OptionCard Icon={Phone} title="Request Call Back" desc="Ask PrinterFix to call about your printer." onClick={() => navigate({ to: "/guide/callback" })} />}
       </div>
     </section>
   );
@@ -99,9 +104,9 @@ export function CallbackForm({ session, update }: { session: FunnelSession; upda
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">(session.callbackSent ? "done" : "idle");
   const [err, setErr] = useState("");
   const honey = useRef<HTMLInputElement>(null);
-  const started = useRef(Date.now());
 
-  if (status === "done")
+
+  if (status === "done" || session.callbackSent)
     return (
       <div className="mt-6 flex items-start gap-3 rounded-2xl bg-background p-5">
         <CheckCircle2 className="mt-1 h-7 w-7 shrink-0 text-success" />
@@ -115,17 +120,22 @@ export function CallbackForm({ session, update }: { session: FunnelSession; upda
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
-    if (status === "sending") return;
-    if (honey.current?.value || Date.now() - started.current < 2000) return; // basic spam guard
+    if (status === "sending" || session.callbackSent) return;
+    if (honey.current?.value) return;
     if (!isValidPhone(phone)) return setErr("Please enter a valid phone number.");
-    if (!CALLBACK_RECIPIENT_EMAIL) return setErr("Callback requests are not set up yet. Please use live chat or try again later.");
+    if (!CALLBACK_RECIPIENT_EMAIL) return setErr("Callback requests are not set up yet. Please use the chat assistant or try again later.");
 
-    setStatus("sending");
     const selectedCountry = PHONE_COUNTRIES.find((option) => option.value === country) ?? PHONE_COUNTRIES[0];
+    const international = phone.trim().startsWith("+");
+    if (international && !phone.trim().startsWith(selectedCountry.code))
+      return setErr("Choose the country that matches the calling code you entered.");
+    const callbackNumber = international ? phone.trim() : selectedCountry.code + " " + phone.trim();
+    if (!isValidPhone(callbackNumber.replace(/[^+0-9]/g, ""))) return setErr("Check the number including your country code.");
+    setStatus("sending");
     const payload: Record<string, string> = {
       _subject: `New NextGuide Callback Request - ${brandName(session.brand)} ${session.model ?? ""}`.trim(),
       _template: "table",
-      "Phone number": `${selectedCountry.code} ${phone.trim()}`,
+      "Phone number": callbackNumber,
       "Selected country": selectedCountry.name,
       "Original issue": issueLabel(session.issue),
       "Printer brand": brandName(session.brand),
@@ -171,6 +181,7 @@ export function CallbackForm({ session, update }: { session: FunnelSession; upda
         <input type="tel" inputMode="tel" autoComplete="tel" required maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} className="mt-2 h-16 w-full rounded-xl border-2 border-input bg-background px-4 text-xl focus:border-primary focus:outline-none" />
       </label>
       {err && <p className="text-lg text-destructive" role="alert">{err}</p>}
+      <p className="text-sm text-muted-foreground">Your number and printer details will go to PrinterFix through FormSubmit for this callback.</p>
       <BigButton type="submit" disabled={status === "sending"}>{status === "sending" ? "Sending…" : status === "error" ? "Try Again" : "Request My Callback"}</BigButton>
     </form>
   );

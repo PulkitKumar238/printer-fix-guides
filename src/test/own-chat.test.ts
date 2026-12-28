@@ -3,7 +3,6 @@ import {
   callbackDetails,
   chatName,
   CHAT_OPEN_EVENT,
-  CHAT_ISSUES,
   CHAT_LAUNCHER_MS,
   CHAT_GREETING_MS,
   CHAT_REMINDER_MS,
@@ -24,24 +23,11 @@ describe("site-owned chat entry", () => {
     expect(chatAllowed("/")).toBe(false);
   });
 
-  it("offers common printer issues before requesting contact details", () => {
-    expect(CHAT_ISSUES.map((issue) => issue.value)).toEqual([
-      "offline",
-      "not-printing",
-      "wifi",
-      "not-connecting",
-      "setup",
-      "scanner",
-      "driver",
-      "other",
-    ]);
-  });
-
   it("shows the launcher, greeting, then one issue reminder", () => {
     expect(CHAT_LAUNCHER_MS).toBe(5000);
     expect(CHAT_GREETING_MS).toBe(15000);
     expect(CHAT_REMINDER_MS).toBe(7000);
-    expect(chatReminder("issue")).toContain("choose a printer issue");
+    expect(chatReminder("issue")).toContain("type a few words");
     expect(chatReminder("help")).toContain("printer question");
     expect(chatReminder("details")).toBeNull();
 

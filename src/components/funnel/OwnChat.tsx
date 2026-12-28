@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Send, X } from "lucide-react";
-import { isValidPhone, readFunnelSession, useFunnel, type FunnelSession } from "@/lib/funnel";
+import { isValidPhone, useFunnel } from "@/lib/funnel";
 
 import {
+  callbackDetails,
   printerIdentity,
   chatName,
+  CHAT_AUTO_OPEN_EVENT,
   CHAT_OPEN_EVENT,
-  CHAT_ISSUES,
   CHAT_LAUNCHER_MS,
   CHAT_GREETING_MS,
   CHAT_REMINDER_MS,
@@ -23,7 +24,7 @@ type Message = { role: "assistant" | "visitor"; text: string };
 function question(step: "issue" | "sent") {
   switch (step) {
     case "issue":
-      return "What printer issue are you having? Choose an option below or type your question.";
+      return "What’s happening with your printer?";
     case "sent":
       return "Your request was sent. Our team can contact you about your printer issue.";
   }
@@ -32,7 +33,7 @@ function question(step: "issue" | "sent") {
 export function OwnChat() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { session, update } = useFunnel();
-  const [chatSession, setChatSession] = useState<FunnelSession | null>(null);
+
   const [open, setOpen] = useState(false);
   const [launcherVisible, setLauncherVisible] = useState(false);
   const [previewText, setPreviewText] = useState("");
@@ -49,20 +50,18 @@ export function OwnChat() {
   const [retryContact, setRetryContact] = useState<{ name: string; phone: string } | null>(null);
   const sendingRef = useRef(false);
   const conversationVersion = useRef(0);
-  const [unreadReminder, setUnreadReminder] = useState(false);
   const [stickerDismissed, setStickerDismissed] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);
   const startedRef = useRef(false);
   const typingRef = useRef(false);
   const replyTimer = useRef<number | null>(null);
-  const startedAt = useRef(Date.now());
+  const openedOnSteps = useRef(false);
   const honeypot = useRef<HTMLInputElement>(null);
   const declined = useRef(false);
   const minimized = useRef(false);
   const reopened = useRef(false);
   const remindedFor = useRef<ChatStep | null>(null);
-  const latestSession = chatSession ?? session;
   const allowed = chatAllowed(pathname);
 
   const scheduleAssistant = useCallback((text: string, nextStep?: ChatStep) => {
@@ -78,8 +77,7 @@ export function OwnChat() {
     }, CHAT_REPLY_DELAY_MS);
   }, []);
 
-  const greeting =
-    "👋 Hi! I’m Hazel, PrinterFix’s automated assistant. I can help you request a call from our independent support team.";
+  const greeting = "👋 Hi, I’m Hazel. I can help you request a call from a PrinterFix technician.";
   const begin = () => {
     conversationVersion.current += 1;
     setRetryContact(null);
@@ -87,21 +85,20 @@ export function OwnChat() {
     declined.current = false;
     minimized.current = false;
     reopened.current = false;
-    startedAt.current = Date.now();
+
     remindedFor.current = null;
-    setStep("issue");
+    setStep(session?.callbackSent ? "sent" : "issue");
     setMessages([
       {
         role: "assistant",
         text: greeting,
       },
     ]);
-    scheduleAssistant(question("issue"));
+    scheduleAssistant(question(session?.callbackSent ? "sent" : "issue"));
     setInput("");
     setName("");
     setPrinterModel("");
     setError("");
-    setUnreadReminder(false);
     if (!openRef.current) setPreviewText(greeting);
     setStarted(true);
   };
@@ -114,11 +111,21 @@ export function OwnChat() {
     if (!allowed) {
       setOpen(false);
       setLauncherVisible(false);
+      setInput("");
+      setRetryContact(null);
+      setName("");
+      setMessages([]);
+      startedRef.current = false;
+      setStarted(false);
+      conversationVersion.current += 1;
+      sendingRef.current = false;
+      setSending(false);
+      if (replyTimer.current !== null) window.clearTimeout(replyTimer.current);
+      setTyping(false);
+      typingRef.current = false;
       return undefined;
     }
     if (/^\/guide\/model\/?$/.test(pathname) && session) {
-      const current = readFunnelSession();
-      setChatSession(current);
       setOpen(false);
       setLauncherVisible(false);
       setPreviewText("");
@@ -142,6 +149,10 @@ export function OwnChat() {
         window.clearTimeout(greetingTimer);
       };
     } else if (/^\/guide\/steps\/?$/.test(pathname)) {
+      openedOnSteps.current = false;
+      minimized.current = false;
+      reopened.current = false;
+      setPreviewText("");
       setOpen(false);
       setLauncherVisible(true);
     }
@@ -159,15 +170,22 @@ export function OwnChat() {
 
   useEffect(() => {
     const onOpen = (event: Event) => {
-      const details = (event as CustomEvent<FunnelSession | undefined>).detail;
-      if (details) setChatSession(details);
+      if (
+        event.type === CHAT_AUTO_OPEN_EVENT &&
+        (openedOnSteps.current || step === "sent" || session?.callbackSent)
+      )
+        return;
       setLauncherVisible(true);
       start();
       setPreviewText("");
       setOpen(true);
     };
     window.addEventListener(CHAT_OPEN_EVENT, onOpen);
-    return () => window.removeEventListener(CHAT_OPEN_EVENT, onOpen);
+    window.addEventListener(CHAT_AUTO_OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener(CHAT_OPEN_EVENT, onOpen);
+      window.removeEventListener(CHAT_AUTO_OPEN_EVENT, onOpen);
+    };
     // The listener needs the latest conversation state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, started, step]);
@@ -179,21 +197,18 @@ export function OwnChat() {
   useEffect(() => {
     openRef.current = open;
     if (open) {
-      setUnreadReminder(false);
+      if (/^\/guide\/steps\/?$/.test(pathname)) openedOnSteps.current = true;
       setPreviewText("");
     }
-  }, [open]);
+  }, [open, pathname]);
 
   useEffect(() => {
     const reminder = chatReminder(step);
     if (!allowed || !started || step === "sent" || typing || sending || error || declined.current)
       return;
     const shouldReopen = !open && minimized.current && !reopened.current;
-    if (
-      !shouldReopen &&
-      (!reminder || input.trim() || remindedFor.current === step || (!open && minimized.current))
-    )
-      return;
+    if (!open && !shouldReopen) return;
+    if (!shouldReopen && (!reminder || input.trim() || remindedFor.current === step)) return;
     const timer = window.setTimeout(() => {
       if (shouldReopen) {
         reopened.current = true;
@@ -203,10 +218,6 @@ export function OwnChat() {
       if (!reminder || typingRef.current || remindedFor.current === step || input.trim()) return;
       remindedFor.current = step;
       setMessages((previous) => [...previous, { role: "assistant", text: reminder }]);
-      if (!open) {
-        setUnreadReminder(true);
-        setPreviewText(reminder);
-      }
     }, CHAT_REMINDER_MS);
     return () => window.clearTimeout(timer);
   }, [allowed, started, step, open, input, typing, sending, error]);
@@ -222,23 +233,16 @@ export function OwnChat() {
     setError("");
   };
 
-  const chooseIssue = (choice: (typeof CHAT_ISSUES)[number]) => {
-    if (typingRef.current) return;
-    update({ issue: choice.value });
-    const nextSession = { ...latestSession, issue: choice.value } as FunnelSession;
-    setChatSession(nextSession);
-    reply(choice.label, "details", choice.acknowledgment + " " + askModel);
-  };
-
   const askModel = "What’s your printer model? You can include your first name if you’d like.";
   const askPhone =
     "If you’d like a PrinterFix technician to walk you through it by phone, what’s the best number to call?";
-  const requestingCall = step === "phone" && isValidPhone(input);
+  const contact = step === "phone" ? callbackDetails(input) : null;
+  const requestingCall = step === "phone" && (isValidPhone(input) || !!contact);
   const submitAnswer = (event: FormEvent) => {
     event.preventDefault();
     const value = input.trim();
     if (!value || typingRef.current || sending) return;
-    if (step === "sent")
+    if (step === "sent" || session?.callbackSent)
       return reply(value, "sent", "Your callback request is already with the team.");
     if (
       /^(no thanks|no|skip|cancel|stop|no call|no callback|no thank you|i don['’]?t want a call)[.!]?$/i.test(
@@ -248,6 +252,7 @@ export function OwnChat() {
       declined.current = true;
       setRetryContact(null);
       setName("");
+      setPrinterModel("");
       return reply(
         value,
         "help",
@@ -265,6 +270,7 @@ export function OwnChat() {
       declined.current = false;
       return reply(value, "phone", askPhone);
     }
+    if (contact) return void sendRequest(contact.phone, contact.name);
     if (step === "phone" && isValidPhone(value)) return void sendRequest(value);
     if (step === "phone" && /^[+\d(). -]+$/.test(value))
       return setError("Check the number and include your area code.");
@@ -279,6 +285,12 @@ export function OwnChat() {
         value,
         "help",
         "That’s okay. The model is usually on the front of the printer. You can also request a callback without it.",
+      );
+    if (/^0x[0-9a-f]+$/i.test(value) || /\b(?:error|code)\b/i.test(value))
+      return reply(
+        value,
+        step,
+        "Thanks for sharing that error. Check your model’s support guide for the meaning of the code.",
       );
     const identity = printerIdentity(value);
     if (
@@ -309,22 +321,33 @@ export function OwnChat() {
         "phone",
         "I can help arrange a callback here. For detailed troubleshooting, check the manufacturer’s support guide for your model.",
       );
+    if (step === "details" && /^(?:what|how|why|where|can|does|will)\b|[?]$/i.test(value))
+      return reply(
+        value,
+        "details",
+        "I can help with callback requests. For model-specific answers, the manufacturer’s support guide is the best place to check.",
+      );
     if (step === "details")
       return reply(
         value,
         "details",
         "Thanks for explaining. A brand or model from the printer label is enough. You can also choose a callback.",
       );
+    if (session?.model) {
+      setPrinterModel(session.model);
+      return reply(
+        value,
+        "phone",
+        "Thanks for explaining. I have the model you entered, " + session.model + ". " + askPhone,
+      );
+    }
     reply(value, "details", "Yes, I can help you with that. " + askModel);
   };
 
   const sendRequest = async (phone: string, visitorName = name, retry = false) => {
-    if (sendingRef.current || typingRef.current || !latestSession) return;
+    if (sendingRef.current || typingRef.current || !session || session.callbackSent) return;
     if (honeypot.current?.value) return;
-    if (Date.now() - startedAt.current < 2000) {
-      setError("Please wait a moment and try again.");
-      return;
-    }
+
     const version = conversationVersion.current;
     sendingRef.current = true;
     setSending(true);
@@ -337,9 +360,10 @@ export function OwnChat() {
       setMessages((previous) => [...previous, { role: "visitor", text: phone }]);
     }
     try {
-      await submitChatRequest(latestSession, visitorName, phone, printerModel);
+      await submitChatRequest(session, visitorName, phone, printerModel);
       if (conversationVersion.current !== version) return;
       setMessages((previous) => [...previous, { role: "assistant", text: question("sent") }]);
+      update({ callbackSent: true });
       setStep("sent");
     } catch (error) {
       if (conversationVersion.current !== version) return;
@@ -378,7 +402,7 @@ export function OwnChat() {
               <MessageCircle className="h-6 w-6" aria-hidden />
               <div>
                 <p className="font-bold">Printer Help Chat</p>
-                <p className="text-xs opacity-90">Hazel · automated assistant</p>
+                <p className="text-xs opacity-90">Hazel · chatbot</p>
               </div>
             </div>
             <button
@@ -422,22 +446,14 @@ export function OwnChat() {
             <div ref={bottom} />
           </div>
           <div className="max-h-[65%] overflow-y-auto space-y-3 border-t border-border bg-background p-4">
-            {step === "issue" && !typing && (
-              <div className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto pr-1">
-                {CHAT_ISSUES.map((choice) => (
-                  <button
-                    key={choice.value}
-                    type="button"
-                    onClick={() => chooseIssue(choice)}
-                    className="rounded-lg border border-primary px-3 py-2 text-left text-sm font-medium text-primary hover:bg-accent"
-                  >
-                    {choice.label}
-                  </button>
-                ))}
-              </div>
-            )}
             {!typing && (
               <>
+                {requestingCall && (
+                  <p className="text-xs text-muted-foreground" id="request-purpose">
+                    Send your contact and printer details to PrinterFix via FormSubmit to request a
+                    call.
+                  </p>
+                )}
                 <form onSubmit={submitAnswer} className="flex gap-2">
                   <input
                     aria-label={
@@ -467,6 +483,7 @@ export function OwnChat() {
                   <button
                     type="submit"
                     disabled={sending}
+                    aria-describedby={requestingCall ? "request-purpose" : undefined}
                     aria-label={requestingCall ? "Send callback request" : "Send answer"}
                     className="rounded-lg bg-primary px-3 text-primary-foreground"
                   >
@@ -489,7 +506,6 @@ export function OwnChat() {
                 )}
                 {(step === "help" || step === "details") && (
                   <div className="flex justify-between text-sm text-primary">
-                    <button onClick={() => setStep("issue")}>Show issues</button>
                     <button
                       className="font-semibold"
                       onClick={() => {
@@ -568,16 +584,9 @@ export function OwnChat() {
               setOpen(true);
             }}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-4 font-semibold text-primary-foreground shadow-xl"
-            aria-label={
-              unreadReminder ? "Open printer help chat, new message" : "Open printer help chat"
-            }
+            aria-label="Open printer help chat"
           >
             <MessageCircle className="h-5 w-5" /> Chat with Hazel
-            {unreadReminder && (
-              <span className="rounded-full bg-background px-2 py-1 text-xs font-bold text-primary">
-                New message
-              </span>
-            )}
           </button>
         </div>
       )}
