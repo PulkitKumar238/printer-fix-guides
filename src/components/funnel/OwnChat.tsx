@@ -242,6 +242,12 @@ export function OwnChat() {
     event.preventDefault();
     const value = input.trim();
     if (!value || typingRef.current || sending) return;
+    if (
+      /^(?:hi+|hey+|hello+|hiya|good (?:morning|afternoon|evening))(?:\s+(?:there|hazel))?[!.,?\s👋]*$/iu.test(
+        value,
+      )
+    )
+      return reply(value, step, "Hi! 👋 What can I help you with today?");
     if (step === "sent" || session?.callbackSent)
       return reply(value, "sent", "Your callback request is already with the team.");
     if (
@@ -292,6 +298,18 @@ export function OwnChat() {
         step,
         "Thanks for sharing that error. Check your model’s support guide for the meaning of the code.",
       );
+    const isBrandOnly = (text: string) =>
+      /^(?:hp|canon|epson|brother|samsung|lexmark|xerox|ricoh|kyocera|pantum|other)$/i.test(
+        text.trim(),
+      );
+    if (isBrandOnly(value) && step === "phone")
+      return reply(
+        value,
+        "phone",
+        "Thanks for the brand. You can include the model number too, if you know it.",
+      );
+    if (isBrandOnly(value))
+      return reply(value, "details", "Thanks! What model number is on the printer label?");
     const identity = printerIdentity(value);
     if (
       identity &&
@@ -333,7 +351,9 @@ export function OwnChat() {
         "details",
         "Thanks for explaining. A brand or model from the printer label is enough. You can also choose a callback.",
       );
-    if (session?.model) {
+    if (/^(?:ok(?:ay)?|yes|thanks?|thank you|please help|help|can you help me)[.!?]?$/i.test(value))
+      return reply(value, "issue", "Of course. What’s happening when you try to use your printer?");
+    if (session?.model && !isBrandOnly(session.model)) {
       setPrinterModel(session.model);
       return reply(
         value,

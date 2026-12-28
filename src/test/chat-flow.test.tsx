@@ -258,3 +258,35 @@ it("respects a visitor who minimized chat before the steps countdown finishes", 
     vi.useRealTimers();
   }
 });
+
+it("keeps greetings conversational even with a brand in the saved model field", () => {
+  vi.useFakeTimers();
+  const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  try {
+    window.sessionStorage.setItem(
+      "nextguide-session",
+      JSON.stringify({ sessionId: "NG-TEST", brand: "hp", model: "hp", issue: "offline" }),
+    );
+    render(<OwnChat />);
+    tick(5100);
+    fireEvent.click(screen.getByLabelText(/Open printer help chat/));
+    tick(1200);
+    const send = (value: string) => {
+      fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+      fireEvent.click(screen.getByLabelText("Send answer"));
+      tick(1200);
+    };
+    send("hii");
+    expect(screen.getByText(/What can I help you with today/)).toBeTruthy();
+    expect(screen.queryByText(/best number/i)).toBeNull();
+    send("Hi, my printer is offline");
+    expect(screen.getByLabelText("Printer model (name optional)")).toBeTruthy();
+    send("HP");
+    expect(screen.queryByText(/best number/i)).toBeNull();
+    send("DeskJet 2755e");
+    expect(screen.getByLabelText("Phone number or question")).toBeTruthy();
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
