@@ -19,14 +19,12 @@ it("answers interruptions without advancing the callback prompts", () => {
     fireEvent.click(screen.getByLabelText(/Open printer help chat/));
     advance();
     send("how to connect printer");
-    expect(screen.getByText(/help with the connection/i)).toBeTruthy();
-    expect(screen.getByText(/what’s your name/i)).toBeTruthy();
+    expect(screen.getByText(/What’s your printer model/i)).toBeTruthy();
     expect(screen.queryByText(/best number/i)).toBeNull();
-    send("how to install driev");
-    expect(screen.getByText(/driver installation/)).toBeTruthy();
-    expect(screen.getByLabelText("Your name or question")).toBeTruthy();
-    send("my name is pulkit");
-    expect(screen.getByText(/Thanks, Pulkit! What number/)).toBeTruthy();
+    send("HP DeskJet 2755e, Pulkit");
+    expect(screen.getByText(/Thanks, Pulkit! I’ve got the model/)).toBeTruthy();
+    send("how much does it cost?");
+    expect(screen.getByText(/confirmed pricing/)).toBeTruthy();
     advance(20000);
     expect(screen.queryByText(/Still need help\?/)).toBeNull();
     send("paper jam");
@@ -55,7 +53,7 @@ it("reopens once and submits a callback directly from the chat arrow", async () 
     tick(6999);
     expect(screen.queryByRole("textbox")).toBeNull();
     tick(1);
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "my name is Alex" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "HP DeskJet 2755e" } });
     fireEvent.click(screen.getByLabelText("Send answer"));
     tick(1200);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "+1 202 555 0142" } });
@@ -65,7 +63,8 @@ it("reopens once and submits a callback directly from the chat arrow", async () 
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
-      "Customer name": "Alex",
+      "Customer name": "Not provided",
+      "Printer model": "HP DeskJet 2755e",
       "Phone number": "+1 202 555 0142",
     });
     tick(1200);
@@ -147,10 +146,12 @@ it("reassures an uncertain visitor and asks one callback question at a time", ()
     };
     send("can you help me");
     send("dont know");
-    expect(screen.getByText(/You don't need to know the exact cause/)).toBeTruthy();
-    expect(screen.getByLabelText("Your name or question")).toBeTruthy();
-    send("Alex Smith");
-    expect(screen.getByText(/Thanks, Alex Smith! What number/)).toBeTruthy();
+    expect(screen.getByText(/model is usually on the front/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Request a callback"));
+    tick(1100);
+    expect(screen.getByLabelText("Phone number or question")).toBeTruthy();
+    send("my name is Alex Smith");
+    expect(screen.getByText(/Thanks, Alex Smith!/)).toBeTruthy();
     expect(screen.getByLabelText("Phone number or question")).toBeTruthy();
   } finally {
     cleanup();
@@ -177,7 +178,7 @@ it("shows the number immediately and allows retry after a delivery timeout", asy
     tick(5100);
     fireEvent.click(screen.getByLabelText(/Open printer help chat/));
     tick(1200);
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "my name is Alex" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "HP DeskJet 2755e" } });
     fireEvent.click(screen.getByLabelText("Send answer"));
     tick(1200);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "+1 202 555 0142" } });

@@ -23,14 +23,20 @@ export function SupportHeader({ brand }: { brand?: string }) {
       {/* Announcement strip */}
       <div className="w-full bg-support-navy text-support-on-dark">
         <p className="mx-auto w-full max-w-7xl px-6 py-2 text-center text-sm sm:px-10">
-          Professional printer assistance: model identification, setup and troubleshooting guidance
+          PrinterFix independent printer assistance. Not affiliated with printer manufacturers.
         </p>
       </div>
 
       {/* Main header */}
       <header className="w-full bg-support-header text-support-header-foreground">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-3 sm:px-10">
-          <BrandBadge brand={brand} />
+          <div className="flex items-center gap-4">
+            <span className="text-lg font-bold">PrinterFix</span>
+            <span className="flex items-center gap-2 border-l border-border pl-4">
+              <span className="text-xs text-muted-foreground">Selected printer</span>
+              <BrandBadge brand={brand} />
+            </span>
+          </div>
           <div className="flex items-center gap-5 opacity-80" aria-hidden>
             <Search className="h-5 w-5" />
             <User className="h-5 w-5" />

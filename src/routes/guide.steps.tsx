@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { BigButton, Choice, Summary } from "@/components/funnel/Shell";
 import { Assistance } from "@/components/funnel/Assistance";
 import { ProgressRing } from "@/components/funnel/ProgressRing";
@@ -178,19 +178,15 @@ function GuidedProcess({ s, update }: { s: FunnelSession; update: U }) {
 
   return (
     <div>
-      {/* Heading and sample error side by side so the countdown and callback fit on one screen. */}
-      <div className="mb-5 grid gap-5 rounded-xl border border-border bg-card p-5 sm:p-6 md:grid-cols-[1.15fr_1fr] md:items-center" aria-label="Sample error design preview">
+      <div className="mb-5 rounded-xl border border-border bg-card p-5 sm:p-6">
         <div>
           <div className="flex items-center gap-3">
-            <CircleAlert className="h-9 w-9 shrink-0 text-destructive" aria-hidden />
-            <h2 className="text-2xl font-bold text-foreground sm:text-3xl">Printer Connection Requires Attention</h2>
+            <CheckCircle2 className="h-9 w-9 shrink-0 text-success" aria-hidden />
+            <h2 className="text-2xl font-bold text-foreground sm:text-3xl">Printer Review Complete</h2>
           </div>
           <p className="mt-3 text-lg text-foreground sm:text-xl">
-            Your printer may be experiencing a Windows communication issue that requires additional troubleshooting.
+            Your selected printer details are ready. This guide has not scanned your device. If you still need help, our independent support team can assist.
           </p>
-        </div>
-        <div className="rounded-lg bg-muted/60 p-5">
-          <p className="mt-1 text-xl font-bold text-destructive sm:text-2xl">0x000006BA: RPC Server Unavailable</p>
         </div>
       </div>
       {/* Countdown into live chat, then the Request Call Back option. */}

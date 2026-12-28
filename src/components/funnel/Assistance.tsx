@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Phone, CheckCircle2, Headphones } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BigButton } from "./Shell";
-import { openOwnChat } from "@/lib/own-chat";
+import { CHAT_REQUEST_TIMEOUT_MS, openOwnChat } from "@/lib/own-chat";
 import {
   CALLBACK_RECIPIENT_EMAIL, brandName, issueLabel,
   isValidPhone, type FunnelSession,
@@ -136,9 +136,12 @@ export function CallbackForm({ session, update }: { session: FunnelSession; upda
       "Date and time": new Date().toLocaleString(),
       "Session ID": session.sessionId,
     };
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), CHAT_REQUEST_TIMEOUT_MS);
     try {
       const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(CALLBACK_RECIPIENT_EMAIL)}`, {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(payload),
       });
@@ -148,7 +151,9 @@ export function CallbackForm({ session, update }: { session: FunnelSession; upda
       setStatus("done");
     } catch {
       setStatus("error");
-      setErr("We couldn't send your request. Please try again.");
+      setErr("We couldn't confirm your callback request. Please try again.");
+    } finally {
+      window.clearTimeout(timeout);
     }
   };
 

@@ -6,7 +6,7 @@ import {
   type FunnelSession,
 } from "./funnel";
 
-export type ChatStep = "issue" | "help" | "name" | "phone" | "sent";
+export type ChatStep = "issue" | "help" | "details" | "phone" | "sent";
 
 export const CHAT_LAUNCHER_MS = 5000;
 export const CHAT_GREETING_MS = 15000;
@@ -20,7 +20,7 @@ export function chatReminder(step: ChatStep): string | null {
       return "Still there? Please choose a printer issue below to continue.";
     case "help":
       return "Still need help? You can ask another printer question here.";
-    case "name":
+    case "details":
     case "phone":
     case "sent":
       return null;
@@ -94,11 +94,11 @@ export async function submitChatRequest(
     _subject:
       `New NextGuide Chat Contact Request - ${brandName(session.brand)} ${session.model ?? ""}`.trim(),
     _template: "table",
-    "Customer name": name,
+    "Customer name": name || "Not provided",
     "Phone number": phone,
     "Original issue": issueLabel(session.issue),
     "Printer brand": brandName(session.brand) || "Not selected",
-    "Printer model": session.model || "Not provided",
+    "Printer model": printerDetails || session.model || "Not provided",
     "Printer details from chat": printerDetails || "Not provided",
     "Device type": session.device || "Not provided",
     "Connection type": session.connection || "Not provided",
@@ -166,4 +166,22 @@ export function callbackDetails(text: string) {
   if (!match || !isValidPhone(match[2]!)) return null;
   const name = chatName(match[1]!, true);
   return name ? { name, phone: match[2]! } : null;
+}
+
+export function printerIdentity(value: string) {
+  const parts = value.trim().split(/\s*(?:[,;]|\band my name is\b)\s*/i);
+  const modelIndex = parts.findIndex(
+    (part) =>
+      /^(?:[\p{L}0-9][\p{L}0-9 .\/-]{0,78})$/u.test(part) &&
+      (/^(?:hp|canon|epson|brother|samsung|lexmark|xerox|deskjet|officejet|laserjet|pixma|ecotank)\b/i.test(
+        part,
+      ) ||
+        /\d/.test(part)),
+  );
+  const model = parts[modelIndex];
+  if (!model || parts.length > 2) return null;
+  const other = parts[1 - modelIndex];
+  const name = other ? chatName(other, true) : null;
+  if (other && !name) return null;
+  return { model, name };
 }

@@ -43,7 +43,7 @@ describe("site-owned chat entry", () => {
     expect(CHAT_REMINDER_MS).toBe(7000);
     expect(chatReminder("issue")).toContain("choose a printer issue");
     expect(chatReminder("help")).toContain("printer question");
-    expect(chatReminder("name")).toBeNull();
+    expect(chatReminder("details")).toBeNull();
 
     expect(chatReminder("phone")).toBeNull();
     expect(chatReminder("sent")).toBeNull();
@@ -81,7 +81,7 @@ describe("site-owned chat entry", () => {
       "Phone number": "+64 210000000",
       "Original issue": "New Printer Setup",
       "Printer brand": "HP",
-      "Printer model": "DeskJet 2755e",
+      "Printer model": "HP DeskJet",
       "Printer details from chat": "HP DeskJet",
       "Session ID": "NG-TEST",
     });

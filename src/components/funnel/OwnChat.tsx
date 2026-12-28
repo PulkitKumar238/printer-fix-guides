@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useRouterState } from "@tanstack/react-router";
 import { MessageCircle, Send, X } from "lucide-react";
 import { isValidPhone, readFunnelSession, useFunnel, type FunnelSession } from "@/lib/funnel";
-import { GENERIC_PRINTER_REPLY, printerQuestionReply } from "@/lib/printer-answers";
+
 import {
-  callbackDetails,
+  printerIdentity,
   chatName,
   CHAT_OPEN_EVENT,
   CHAT_ISSUES,
@@ -41,6 +41,7 @@ export function OwnChat() {
   const [step, setStep] = useState<ChatStep>("issue");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
+  const [printerModel, setPrinterModel] = useState("");
   const [name, setName] = useState("");
 
   const [error, setError] = useState("");
@@ -77,6 +78,8 @@ export function OwnChat() {
     }, CHAT_REPLY_DELAY_MS);
   }, []);
 
+  const greeting =
+    "👋 Hi! I’m Hazel, PrinterFix’s automated assistant. I can help you request a call from our independent support team.";
   const begin = () => {
     conversationVersion.current += 1;
     setRetryContact(null);
@@ -90,19 +93,16 @@ export function OwnChat() {
     setMessages([
       {
         role: "assistant",
-        text: "👋 Hi! I’m Hazel, your digital printer assistant. I can help with printer questions, and our independent support team can help you by phone.",
+        text: greeting,
       },
     ]);
     scheduleAssistant(question("issue"));
     setInput("");
     setName("");
-
+    setPrinterModel("");
     setError("");
     setUnreadReminder(false);
-    if (!openRef.current)
-      setPreviewText(
-        "👋 Hi! I’m Hazel, your digital printer assistant. I can help with printer questions, and our independent support team can help you by phone.",
-      );
+    if (!openRef.current) setPreviewText(greeting);
     setStarted(true);
   };
 
@@ -227,89 +227,95 @@ export function OwnChat() {
     update({ issue: choice.value });
     const nextSession = { ...latestSession, issue: choice.value } as FunnelSession;
     setChatSession(nextSession);
-    const guidance = printerQuestionReply(choice.label + "?");
-    guide(choice.label, guidance ?? choice.acknowledgment);
+    reply(choice.label, "details", choice.acknowledgment + " " + askModel);
   };
 
-  const askName = "If you’d like a callback from our independent support team, what’s your name?";
-  const guide = (value: string, answer: string) => {
-    if (
-      (step === "issue" || step === "help") &&
-      !declined.current &&
-      answer !== GENERIC_PRINTER_REPLY &&
-      !answer.startsWith("Thanks for the error code")
-    ) {
-      const advice = answer.replace(/[^.!?]+\?$/, "").trim();
-      reply(value, "name", advice + "\n\n" + askName);
-    } else if (
-      (step === "name" || step === "phone") &&
-      answer !== GENERIC_PRINTER_REPLY &&
-      !answer.startsWith("Thanks for the error code")
-    ) {
-      reply(value, step, answer.replace(/[^.!?]+\?$/, "").trim());
-    } else reply(value, step === "issue" ? "help" : step, answer);
-  };
-
-  const contact = step === "name" || step === "phone" ? callbackDetails(input) : null;
-  const requestingCall = !!contact || (step === "phone" && isValidPhone(input));
+  const askModel = "What’s your printer model? You can include your first name if you’d like.";
+  const askPhone =
+    "If you’d like a PrinterFix technician to walk you through it by phone, what’s the best number to call?";
+  const requestingCall = step === "phone" && isValidPhone(input);
   const submitAnswer = (event: FormEvent) => {
     event.preventDefault();
     const value = input.trim();
     if (!value || typingRef.current || sending) return;
     if (step === "sent")
-      return reply(value, "sent", printerQuestionReply(value) ?? GENERIC_PRINTER_REPLY);
-    if (/^(no thanks|no|skip|cancel|stop|no call|no callback)[.!]?$/i.test(value)) {
-      declined.current = true;
-      setRetryContact(null);
-      setName("");
-      return reply(value, "help", "No problem. We can keep troubleshooting here.");
-    }
+      return reply(value, "sent", "Your callback request is already with the team.");
     if (
-      /^(?:i\s+)?(?:don['’]?t know|do not know|not sure|am not sure|['’]?m not sure|no idea)[.!]?$/i.test(
+      /^(no thanks|no|skip|cancel|stop|no call|no callback|no thank you|i don['’]?t want a call)[.!]?$/i.test(
         value,
       )
     ) {
-      if ((step === "issue" || step === "help") && !declined.current) {
-        return reply(
-          value,
-          "name",
-          "That's okay. You don't need to know the exact cause. Our support team can help you work it out. " +
-            askName,
-        );
-      }
+      declined.current = true;
+      setRetryContact(null);
+      setName("");
       return reply(
         value,
-        step === "issue" ? "help" : step,
-        "No worries. If you have your printer nearby, check whether its display shows a message or a blinking light.",
+        "help",
+        "That’s fine. You can describe your printer issue here without sharing contact details.",
       );
     }
-    if (
-      step === "help" &&
-      !declined.current &&
-      /^(?:still (?:not working|offline|broken)|didn['’]?t work|it didn['’]?t work|same (?:problem|issue))[.!]?$/i.test(
-        value,
-      )
-    )
-      return reply(value, "name", "Sorry that didn’t fix it. " + askName);
-    if (contact) return void sendRequest(contact.phone, contact.name);
-    const answer = printerQuestionReply(value);
-    if (answer && answer !== GENERIC_PRINTER_REPLY) return guide(value, answer);
-    const visitor =
-      chatName(value, false) ?? (step === "name" && !answer ? chatName(value, true) : null);
-    if (visitor) {
-      setName(visitor);
+    if (/\b(?:charges?|costs?|price|pricing|fees?|free|paid|pay|how much)\b/i.test(value)) {
       return reply(
         value,
-        "phone",
-        `Thanks, ${visitor}! What number should our independent support team call you on?`,
+        step,
+        "I don’t have confirmed pricing. Please check any charges with the support team before agreeing to service.",
       );
+    }
+    if (/^(?:please )?(?:call me|request a callback|callback)$/i.test(value)) {
+      declined.current = false;
+      return reply(value, "phone", askPhone);
     }
     if (step === "phone" && isValidPhone(value)) return void sendRequest(value);
     if (step === "phone" && /^[+\d(). -]+$/.test(value))
       return setError("Check the number and include your area code.");
-    if (/^(?:please )?(?:call me|request a callback|callback)$/i.test(value) && !name)
-      return reply(value, "name", askName);
-    guide(value, answer ?? GENERIC_PRINTER_REPLY);
+    if (declined.current)
+      return reply(
+        value,
+        "help",
+        "Thanks for explaining. You can find model-specific help on your printer manufacturer’s support site.",
+      );
+    if (/^(?:i )?(?:don['’]?t know|not sure|no idea)[.!]?$/i.test(value))
+      return reply(
+        value,
+        "help",
+        "That’s okay. The model is usually on the front of the printer. You can also request a callback without it.",
+      );
+    const identity = printerIdentity(value);
+    if (
+      identity &&
+      !/\b(?:error|code|offline|jam|cannot|help|issue|failed|not|won't)\b/i.test(value) &&
+      !isValidPhone(value)
+    ) {
+      setPrinterModel(identity.model);
+      if (identity.name) setName(identity.name);
+      return reply(
+        value,
+        "phone",
+        `Thanks${identity.name ? ", " + identity.name : ""}! I’ve got the model, ${identity.model}. ${askPhone}`,
+      );
+    }
+    const visitor =
+      chatName(value, false) ??
+      (step === "details" && /^[A-Z]\p{L}+(?: [A-Z]\p{L}+)?$/u.test(value)
+        ? chatName(value, true)
+        : null);
+    if (visitor) {
+      setName(visitor);
+      return reply(value, "phone", `Thanks, ${visitor}! ${askPhone}`);
+    }
+    if (step === "phone")
+      return reply(
+        value,
+        "phone",
+        "I can help arrange a callback here. For detailed troubleshooting, check the manufacturer’s support guide for your model.",
+      );
+    if (step === "details")
+      return reply(
+        value,
+        "details",
+        "Thanks for explaining. A brand or model from the printer label is enough. You can also choose a callback.",
+      );
+    reply(value, "details", "Yes, I can help you with that. " + askModel);
   };
 
   const sendRequest = async (phone: string, visitorName = name, retry = false) => {
@@ -331,7 +337,7 @@ export function OwnChat() {
       setMessages((previous) => [...previous, { role: "visitor", text: phone }]);
     }
     try {
-      await submitChatRequest(latestSession, visitorName, phone);
+      await submitChatRequest(latestSession, visitorName, phone, printerModel);
       if (conversationVersion.current !== version) return;
       setMessages((previous) => [...previous, { role: "assistant", text: question("sent") }]);
       setStep("sent");
@@ -372,7 +378,7 @@ export function OwnChat() {
               <MessageCircle className="h-6 w-6" aria-hidden />
               <div>
                 <p className="font-bold">Printer Help Chat</p>
-                <p className="text-xs opacity-90">Hazel · digital assistant</p>
+                <p className="text-xs opacity-90">Hazel · automated assistant</p>
               </div>
             </div>
             <button
@@ -435,8 +441,8 @@ export function OwnChat() {
                 <form onSubmit={submitAnswer} className="flex gap-2">
                   <input
                     aria-label={
-                      step === "name"
-                        ? "Your name or question"
+                      step === "details"
+                        ? "Printer model (name optional)"
                         : step === "phone"
                           ? "Phone number or question"
                           : "Ask a printer question"
@@ -445,8 +451,8 @@ export function OwnChat() {
                     placeholder={
                       step === "phone"
                         ? "Phone number or question"
-                        : step === "name"
-                          ? "Your name or question"
+                        : step === "details"
+                          ? "Printer model (name optional)"
                           : "Describe the issue or error"
                     }
                     autoComplete="off"
@@ -481,12 +487,15 @@ export function OwnChat() {
                     Retry callback request
                   </button>
                 )}
-                {step === "help" && (
+                {(step === "help" || step === "details") && (
                   <div className="flex justify-between text-sm text-primary">
                     <button onClick={() => setStep("issue")}>Show issues</button>
                     <button
                       className="font-semibold"
-                      onClick={() => reply("Request a callback", "name", askName)}
+                      onClick={() => {
+                        declined.current = false;
+                        reply("Request a callback", "phone", askPhone);
+                      }}
                     >
                       Request a callback
                     </button>
