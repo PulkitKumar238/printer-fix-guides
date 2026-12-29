@@ -22,12 +22,12 @@ it("answers interruptions without advancing the callback prompts", () => {
     fireEvent.click(screen.getByLabelText(/Open printer help chat/));
     advance();
     send("how to connect printer");
-    expect(screen.getByText(/What’s your printer model/i)).toBeTruthy();
+    expect(screen.getByText(/model number of your printer/i)).toBeTruthy();
     expect(screen.queryByText(/best number/i)).toBeNull();
     send("HP DeskJet 2755e, Pulkit");
-    expect(screen.getByText(/Thanks, Pulkit! I’ve got the model/)).toBeTruthy();
+    expect(screen.getByText(/Thanks, Pulkit! 😊 Our technicians/)).toBeTruthy();
     send("how much does it cost?");
-    expect(screen.getByText(/confirmed pricing/)).toBeTruthy();
+    expect(screen.getByText(/guidance are free/)).toBeTruthy();
     advance(20000);
     expect(screen.queryByText(/Still need help\?/)).toBeNull();
     send("paper jam");
@@ -56,6 +56,9 @@ it("reopens once and submits a callback directly from the chat arrow", async () 
     tick(6999);
     expect(screen.queryByRole("textbox")).toBeNull();
     tick(1);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Printer offline" } });
+    fireEvent.click(screen.getByLabelText("Send answer"));
+    tick(1200);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "HP DeskJet 2755e" } });
     fireEvent.click(screen.getByLabelText("Send answer"));
     tick(1200);
@@ -88,7 +91,6 @@ it("waits seven full seconds after the assistant's reply before reminding", () =
     render(<OwnChat />);
     tick(5100);
     fireEvent.click(screen.getByLabelText(/Open printer help chat/));
-    tick(1100);
     tick(6999);
     expect(screen.queryByText(/type a few words/)).toBeNull();
     tick(1);
@@ -148,11 +150,9 @@ it("reassures an uncertain visitor and asks one callback question at a time", ()
       fireEvent.click(screen.getByLabelText("Send answer"));
       tick(1100);
     };
-    send("can you help me");
+    send("printer is offline");
     send("dont know");
-    expect(screen.getByText(/model is usually on the front/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Request a callback"));
-    tick(1100);
+    expect(screen.getByText(/best number for a quick call/)).toBeTruthy();
     expect(screen.getByLabelText("Phone number or question")).toBeTruthy();
     send("my name is Alex Smith");
     expect(screen.getByText(/Thanks, Alex Smith!/)).toBeTruthy();
@@ -182,6 +182,9 @@ it("shows the number immediately and allows retry after a delivery timeout", asy
     tick(5100);
     fireEvent.click(screen.getByLabelText(/Open printer help chat/));
     tick(1200);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Printer offline" } });
+    fireEvent.click(screen.getByLabelText("Send answer"));
+    tick(1200);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "HP DeskJet 2755e" } });
     fireEvent.click(screen.getByLabelText("Send answer"));
     tick(1200);
@@ -193,7 +196,7 @@ it("shows the number immediately and allows retry after a delivery timeout", asy
     await act(async () => {
       vi.advanceTimersByTime(10000);
     });
-    expect(screen.getByText(/callback request could not be confirmed/)).toBeTruthy();
+    expect(screen.getByText(/callback service took too long/i)).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Retry callback request" }));
     });
@@ -282,10 +285,57 @@ it("keeps greetings conversational even with a brand in the saved model field", 
     send("Hi, my printer is offline");
     expect(screen.getByLabelText("Printer model (name optional)")).toBeTruthy();
     send("HP");
-    expect(screen.queryByText(/best number/i)).toBeNull();
+    expect(screen.getByText(/best number/i)).toBeTruthy();
     send("DeskJet 2755e");
     expect(screen.getByLabelText("Phone number or question")).toBeTruthy();
   } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
+it("keeps an early number private until consent and never confirms a rejected request", async () => {
+  vi.useFakeTimers();
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      new Response(JSON.stringify({ success: false, message: "Please activate this form" })),
+    );
+  const tick = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  const enter = (value: string) =>
+    fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+  try {
+    render(<OwnChat />);
+    tick(5100);
+    fireEvent.click(screen.getByLabelText(/Open printer help chat/));
+    expect(screen.getByText(/I'm Hazel. How can I help you today/)).toBeTruthy();
+    enter("+1 202 555 0142");
+    fireEvent.click(screen.getByLabelText("Send answer"));
+    tick(1200);
+    expect(screen.getByText(/yes or no/i)).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    enter("yes");
+    expect(screen.getByText(/via FormSubmit/i)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Send callback request"));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Callback Confirmation/)).toBeNull();
+    expect(screen.getByText(/activation/i)).toBeTruthy();
+    enter("no thanks");
+    fireEvent.click(screen.getByLabelText("Send answer"));
+    tick(1200);
+    expect(screen.queryByText(/Retry callback request/)).toBeNull();
+    fireEvent.click(screen.getByLabelText("Minimize chat"));
+    tick(20000);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(window.sessionStorage)).not.toContain("555 0142");
+  } finally {
+    fetchMock.mockRestore();
     cleanup();
     vi.useRealTimers();
   }

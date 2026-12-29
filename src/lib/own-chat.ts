@@ -41,11 +41,24 @@ export function openOwnChat(session?: FunnelSession, automatic = false) {
   );
 }
 
+export function callbackFailureMessage(error: unknown): string {
+  if (error instanceof DOMException && error.name === "AbortError")
+    return "The callback service took too long to respond. Your request may have gone through. Please check before retrying.";
+  if (error instanceof TypeError)
+    return "The connection to the callback service failed. Check your connection and try again.";
+  if (error instanceof Error && error.message.includes("activation required"))
+    return "Callback requests are awaiting email activation. Please try again later.";
+  if (error instanceof Error && error.message.includes("rate limited"))
+    return "The callback service is busy. Please wait before trying again.";
+  return "We couldn’t confirm your callback request. Please try again later.";
+}
+
 export async function submitChatRequest(
   session: FunnelSession,
   name: string,
   phone: string,
   printerDetails = "",
+  chat: { problem?: string; brand?: string; additional?: string } = {},
 ) {
   if (!CALLBACK_RECIPIENT_EMAIL) throw new Error("Chat contact requests are not configured");
   const payload = {
@@ -55,7 +68,9 @@ export async function submitChatRequest(
     "Customer name": name || "Not provided",
     "Phone number": phone,
     "Original issue": issueLabel(session.issue),
-    "Printer brand": brandName(session.brand) || "Not selected",
+    "Issue from chat": chat.problem || "Not provided",
+    "Additional details": chat.additional || "Not provided",
+    "Printer brand": chat.brand || brandName(session.brand) || "Not selected",
     "Printer model": printerDetails || session.model || "Not provided",
     "Printer details from chat": printerDetails || "Not provided",
     "Device type": session.device || "Not provided",
@@ -76,7 +91,7 @@ export async function submitChatRequest(
       },
     );
     const data = await response.json().catch(() => null);
-    if (import.meta.env.DEV && (!response.ok || String(data?.success) !== "true")) {
+    if (!response.ok || String(data?.success) !== "true") {
       const message = typeof data?.message === "string" ? data.message : "";
       const reason =
         response.status === 429
@@ -92,8 +107,6 @@ export async function submitChatRequest(
                   : "submission rejected";
       throw new Error("FormSubmit HTTP " + response.status + " (" + reason + ")");
     }
-    if (!response.ok || (data?.success !== true && data?.success !== "true"))
-      throw new Error("Chat contact request failed");
   } finally {
     window.clearTimeout(timeout);
   }
@@ -130,7 +143,7 @@ export function printerIdentity(value: string) {
   const parts = value.trim().split(/\s*(?:[,;]|\band my name is\b)\s*/i);
   const modelIndex = parts.findIndex(
     (part) =>
-      /^(?:[\p{L}0-9][\p{L}0-9 .\/-]{0,78})$/u.test(part) &&
+      /^(?:[\p{L}0-9][\p{L}0-9 ./-]{0,78})$/u.test(part) &&
       (/^(?:hp|canon|epson|brother|samsung|lexmark|xerox|deskjet|officejet|laserjet|pixma|ecotank)\b/i.test(
         part,
       ) ||
