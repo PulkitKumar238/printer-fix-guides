@@ -331,7 +331,8 @@ export function OwnChat() {
               <>
                 {requestingCall && !sending && (
                   <p className="text-xs text-muted-foreground" id="callback-notice">
-                    Sending requests a call and shares your details with PrinterFix via FormSubmit.
+                    Request a call from PrinterFix. We’ll email your number and printer details to
+                    our team through a third-party service.
                   </p>
                 )}
                 <form onSubmit={submitAnswer} className="flex gap-2">

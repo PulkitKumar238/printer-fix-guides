@@ -196,7 +196,14 @@ it("shows the number immediately and allows retry after a delivery timeout", asy
     await act(async () => {
       vi.advanceTimersByTime(10000);
     });
-    expect(screen.getByText(/callback service took too long/i)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/Requesting callback/i);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(10000);
+    });
+    expect(screen.getByText(/couldn’t confirm your callback request in time/i)).toBeTruthy();
+    expect(screen.queryByText(/Callback Confirmation/)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Retry callback request" }));
     });
@@ -280,7 +287,8 @@ it("keeps greetings conversational even with a brand in the saved model field", 
       tick(1200);
     };
     send("hii");
-    expect(screen.getByText(/What can I help you with today/)).toBeTruthy();
+    expect(screen.getByText(/What’s going wrong with your printer\?/)).toBeTruthy();
+    expect(screen.queryByText(/model number of your printer/i)).toBeNull();
     expect(screen.queryByText(/best number/i)).toBeNull();
     send("Hi, my printer is offline");
     expect(screen.getByLabelText("Printer model (name optional)")).toBeTruthy();
@@ -318,7 +326,8 @@ it("keeps an early number private until consent and never confirms a rejected re
     expect(screen.getByText(/yes or no/i)).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     enter("yes");
-    expect(screen.getByText(/via FormSubmit/i)).toBeTruthy();
+    expect(screen.getByText(/third-party service/i)).toBeTruthy();
+    expect(screen.queryByText(/FormSubmit/i)).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByLabelText("Send callback request"));
     });

@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Phone, CheckCircle2, Headphones } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BigButton } from "./Shell";
-import { CHAT_REQUEST_TIMEOUT_MS, openOwnChat } from "@/lib/own-chat";
+import { callbackFailureMessage, openOwnChat, sendCallbackRequest } from "@/lib/own-chat";
 import {
   CALLBACK_RECIPIENT_EMAIL, brandName, issueLabel,
   isValidPhone, type FunnelSession,
@@ -146,24 +146,13 @@ export function CallbackForm({ session, update }: { session: FunnelSession; upda
       "Date and time": new Date().toLocaleString(),
       "Session ID": session.sessionId,
     };
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), CHAT_REQUEST_TIMEOUT_MS);
     try {
-      const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(CALLBACK_RECIPIENT_EMAIL)}`, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || (data.success !== true && data.success !== "true")) throw new Error();
+      await sendCallbackRequest(payload);
       update({ callbackSent: true });
       setStatus("done");
-    } catch {
+    } catch (error) {
       setStatus("error");
-      setErr("We couldn't confirm your callback request. Please try again.");
-    } finally {
-      window.clearTimeout(timeout);
+      setErr(callbackFailureMessage(error));
     }
   };
 
@@ -181,7 +170,7 @@ export function CallbackForm({ session, update }: { session: FunnelSession; upda
         <input type="tel" inputMode="tel" autoComplete="tel" required maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} className="mt-2 h-16 w-full rounded-xl border-2 border-input bg-background px-4 text-xl focus:border-primary focus:outline-none" />
       </label>
       {err && <p className="text-lg text-destructive" role="alert">{err}</p>}
-      <p className="text-sm text-muted-foreground">Your number and printer details will go to PrinterFix through FormSubmit for this callback.</p>
+      <p className="text-sm text-muted-foreground">We’ll email your number and printer details to PrinterFix through a third-party service for this callback.</p>
       <BigButton type="submit" disabled={status === "sending"}>{status === "sending" ? "Sending…" : status === "error" ? "Try Again" : "Request My Callback"}</BigButton>
     </form>
   );

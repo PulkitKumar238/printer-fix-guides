@@ -12,7 +12,7 @@ export const CHAT_LAUNCHER_MS = 5000;
 export const CHAT_GREETING_MS = 15000;
 export const CHAT_REMINDER_MS = 7000;
 export const CHAT_REPLY_DELAY_MS = 1100;
-export const CHAT_REQUEST_TIMEOUT_MS = 10000;
+export const CHAT_REQUEST_TIMEOUT_MS = 20000;
 
 export function chatReminder(step: ChatStep): string | null {
   switch (step) {
@@ -43,7 +43,7 @@ export function openOwnChat(session?: FunnelSession, automatic = false) {
 
 export function callbackFailureMessage(error: unknown): string {
   if (error instanceof DOMException && error.name === "AbortError")
-    return "The callback service took too long to respond. Your request may have gone through. Please check before retrying.";
+    return "I couldn’t confirm your callback request in time. It may still go through. Please wait a few minutes before retrying to avoid a duplicate.";
   if (error instanceof TypeError)
     return "The connection to the callback service failed. Check your connection and try again.";
   if (error instanceof Error && error.message.includes("activation required"))
@@ -78,6 +78,10 @@ export async function submitChatRequest(
     "Session ID": session.sessionId,
     "Request source": "Website chat",
   };
+  await sendCallbackRequest(payload);
+}
+
+export async function sendCallbackRequest(payload: Record<string, string>) {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), CHAT_REQUEST_TIMEOUT_MS);
   try {
@@ -91,6 +95,7 @@ export async function submitChatRequest(
       },
     );
     const data = await response.json().catch(() => null);
+    if (controller.signal.aborted) throw new DOMException("Timed out", "AbortError");
     if (!response.ok || String(data?.success) !== "true") {
       const message = typeof data?.message === "string" ? data.message : "";
       const reason =

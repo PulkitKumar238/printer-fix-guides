@@ -300,7 +300,14 @@ export function intakeTurn(previous: Intake, step: ChatStep, value: string) {
   )
     return result(step, "Thank you! I have the number you shared. 😊");
 
-  if (greeting.test(value)) return result(step, "Hi! 👋 What can I help you with today?");
+  if (greeting.test(value)) {
+    if (step === "issue" && !state.problem)
+      return result(
+        step,
+        "What’s going wrong with your printer? If you see an error message, you can type it here.",
+      );
+    return result(step, "Hi! 👋 I’m here.");
+  }
 
   const invite = (prefix = "") => {
     state.invited = true;

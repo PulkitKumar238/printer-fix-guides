@@ -9,10 +9,32 @@ import {
   chatAllowed,
   chatReminder,
   openOwnChat,
+  sendCallbackRequest,
   submitChatRequest,
 } from "@/lib/own-chat";
 
 beforeEach(() => window.history.replaceState({}, "", "/"));
+
+it("accepts a slow callback response without sending a duplicate", async () => {
+  vi.useFakeTimers();
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(
+    (_url, options) =>
+      new Promise<Response>((resolve, reject) => {
+        options?.signal?.addEventListener("abort", () => reject(options.signal?.reason));
+        setTimeout(() => resolve(new Response(JSON.stringify({ success: true }))), 12000);
+      }),
+  );
+  try {
+    const delivery = expect(sendCallbackRequest({ "Session ID": "TEST" })).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(12000);
+    await delivery;
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    request.mockRestore();
+    vi.useRealTimers();
+  }
+});
 
 describe("site-owned chat entry", () => {
   it("shows chat only on the model and steps pages", () => {

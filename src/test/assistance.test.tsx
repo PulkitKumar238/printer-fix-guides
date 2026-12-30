@@ -11,6 +11,8 @@ it("accepts immediate submission, preserves an international number and retries 
     .mockResolvedValueOnce(new Response(JSON.stringify({ success: "true" })));
   try {
     render(<CallbackForm session={{ sessionId: "NG-TEST" }} update={update} />);
+    expect(screen.queryByText(/FormSubmit/i)).toBeNull();
+    expect(screen.getByText(/third-party service/i)).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "+64 21 000 0000" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Request My Callback" }));
